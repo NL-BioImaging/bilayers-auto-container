@@ -41,7 +41,7 @@ def test_zarr_in_declared_tiff_out_with_ro_crate(spec, config_path, zarr_folder)
     assert run_entity["startTime"] <= run_entity["endTime"] and "name" in run_entity
     software = [e for e in crate["@graph"] if e.get("@type") == "SoftwareApplication"]
     docker = spec.parsed["docker_image"]
-    assert any(e.get("name") == f"{docker['org']}/{docker['name']}" and e.get("softwareVersion") == str(docker["tag"])
+    assert any(e.get("name") == f"{docker['org']}/{docker['name']}" and e.get("version") == str(docker["tag"])
                for e in software), software
     values = yaml.safe_load((out / "parameters.yaml").read_text())
     assert values["input-args"] == {"threshold_method": "otsu", "min_diameter": 1, "max_diameter": 50}
