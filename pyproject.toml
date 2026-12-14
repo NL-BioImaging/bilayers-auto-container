@@ -12,11 +12,12 @@ license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = [
     "pyyaml>=6.0.1",
-    # not on PyPI
+    # not on PyPI and has no releases. Not pinned to a commit: bilayers-algorithms (test extra, and
+    # tools built on it) requires this unpinned URL, and pip refuses two URLs for one package.
     "bilayers-schema @ git+https://github.com/bilayer-containers/bilayers-schema.git",
     "biomero-converter>=0.2.1",
     # 0.15: inputs outside the crate by their relative localPath, and a fame.json / seek.json next to them packaged
-    "fair-metadata-integration>=0.15.0",
+    "fair-metadata-integration>=0.16.0",
 ]
 
 [project.optional-dependencies]
