@@ -145,8 +145,9 @@ Generated workflow repositories install this template pinned to a release tag
 in the Dockerfile and `requirements-dev.txt`), so rebuilding a released workflow later installs the
 same template. A change here reaches a workflow only once it is released: set `version` in
 `pyproject.toml`, tag `vX.Y.Z` on `main` with a GitHub release, and move the workflow's pin with
-its `update-workflow` skill. Dependencies without releases (`bilayers-schema`) are pinned to a
-commit in `pyproject.toml`.
+its `update-workflow` skill. `bilayers-schema` has no releases and stays unpinned in
+`pyproject.toml`: `bilayers-algorithms` requires its unpinned URL, and pip refuses two different
+URLs for one package.
 
 ## Use of AI
 
