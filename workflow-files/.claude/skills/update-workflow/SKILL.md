@@ -19,7 +19,8 @@ This repository was generated from
   Apptainer); it reads the image from `docker_image` and has the input and output `cli_tag`s;
 - `tests/` (+ `pytest.ini`), `requirements-dev.txt`, CI and the Release workflow.
 
-`bilayers_auto` itself is installed from GitHub into the image; fix generic behaviour (conversion,
+`bilayers_auto` itself is installed from GitHub into the image, pinned to a release tag of the
+template (`...bilayers-auto-container.git@vX.Y.Z`); fix generic behaviour (conversion,
 RO-Crate, arguments) in the template, not here. The template's
 [container contract](https://github.com/NL-BioImaging/bilayers-auto-container/blob/main/.claude/skills/create-bilayers-container/references/container-contract.md)
 and [BIOMERO contract](https://github.com/NL-BioImaging/bilayers-auto-container/blob/main/.claude/skills/create-bilayers-container/references/biomero-contract.md)
@@ -34,6 +35,12 @@ parameters.
   Removing or renaming a parameter or output breaks existing users' runs (a major version).
 - Pin the tool and its dependencies (tags/commits, `requirements-tool.txt`), so each release
   reproduces the same results. An upgrade that changes results is noted in `generated-notes.md`.
+- Keep the template pinned to a release tag, never its default branch. To take template updates,
+  move the tag (the latest:
+  `gh release view -R NL-BioImaging/bilayers-auto-container --json tagName -q .tagName`) in the
+  Dockerfile and `requirements-dev.txt` together, reinstall the venv, verify (below) and note the
+  old and new tag in `generated-notes.md`. A change only on the template's default branch is not
+  used here until the template releases it.
 - The image must keep working under Singularity/Apptainer: entrypoint `wrapper.py`, fully
   qualified `FROM` images, no `USER` or fixed UIDs, writes only to the given folders and `/tmp`,
   no network, `HOME` or shell needed at run time.

@@ -48,9 +48,17 @@ The defaults follow what the Slurm client currently expects, so keep them unless
 
 Docker (Desktop or similar) is used to build, test and deploy the image. Check it first
 with `docker info`; if it does not respond, ask the user to start it before doing any other
-work. (Podman also works: `--runtime podman` below.) Use a venv with the template installed:
-`pip install "bilayers-auto-container[test] @ git+https://github.com/NL-BioImaging/bilayers-auto-container.git"`
-(or `pip install -e "<template checkout>[test]"`).
+work. (Podman also works: `--runtime podman` below.)
+
+The workflow is generated with one release of the template, its **template tag**: the latest
+release (`gh release view -R NL-BioImaging/bilayers-auto-container --json tagName -q .tagName`),
+or the tag of the template checkout used (`git describe --tags --exact-match`). Every install of
+the template in the generated repository (Dockerfile, `requirements-dev.txt`) pins that tag, so
+rebuilding a release of the workflow later installs the same template; the bare
+`...bilayers-auto-container.git` (its default branch) is never used there. Use a venv with the
+template installed at that tag:
+`pip install "bilayers-auto-container[test] @ git+https://github.com/NL-BioImaging/bilayers-auto-container.git@<template tag>"`
+(or `pip install -e "<template checkout>[test]"` with that tag checked out).
 
 ## 1. Get the source
 
@@ -115,7 +123,8 @@ commit unless asked). It gets:
   releases need no change to it. For more than one folder input or output, add a mount and
   flag for each the same way. Check it with `./run.sh <test input> <scratch out>` on the built
   image (step 6).
-- `requirements-dev.txt` — `bilayers-auto-container[test] @ git+https://github.com/NL-BioImaging/bilayers-auto-container.git`.
+- `requirements-dev.txt` — `bilayers-auto-container[test] @ git+https://github.com/NL-BioImaging/bilayers-auto-container.git@<template tag>`
+  (the same tag as in the Dockerfile).
 - `tests/test_workflow.py` (+ `pytest.ini` with `pythonpath = tests` and the `container`
   marker) — see step 6.
 - `tests/data/in` and `tests/data/expected` — the test data chosen in step 1, when it is small
@@ -241,21 +250,21 @@ Draft it from the source (see source types), then go through every field:
 
 Fill in only the tool layer, between the `# >>> tool layer` and `# <<< tool layer` markers
 (keep the markers); change the base image only when the tool needs another one. Pin versions (tags/commits) of the tool and its dependencies, so
-each release tag of the workflow reproduces the same results. (The template's own dependencies,
-in `pyproject.toml` and the bilayers layer, stay unpinned.)
+each release tag of the workflow reproduces the same results. The template itself is pinned to
+the template tag (step 0); its own dependencies are those of that release's `pyproject.toml`.
 **Keep the source's pinned versions**, also when a pinned tool cannot read a format the Slurm client
 delivers (e.g. OME-Zarr): declare the formats it does read, so the input is converted (a
 conversion the workflow requires), rather than upgrading the tool; note it in the generated notes.
 Tool environments from conda (micromamba lock files) need `curl bzip2` next to `git` in the
 template's `apt-get install` line.
-In the bilayers layer, install the template from GitHub instead of copying `src/`:
-`pip install "bilayers-auto-container @ git+https://github.com/NL-BioImaging/bilayers-auto-container.git"`.
+In the bilayers layer, install the template from GitHub at the template tag instead of copying `src/`:
+`pip install "bilayers-auto-container @ git+https://github.com/NL-BioImaging/bilayers-auto-container.git@<template tag>"`.
 If the tool's image has no Python >= 3.12, give `bilayers_auto` its own environment and point
 `ENTRYPOINT` at it, e.g.:
 
 ```dockerfile
 ENV UV_PYTHON_INSTALL_DIR=/opt/uv-python
-RUN python -m pip install uv && uv venv /opt/bilayers --python 3.12     && uv pip install --no-cache --python /opt/bilayers/bin/python "bilayers-auto-container @ git+https://github.com/NL-BioImaging/bilayers-auto-container.git"     && chmod -R a+rX /opt/bilayers /opt/uv-python
+RUN python -m pip install uv && uv venv /opt/bilayers --python 3.12     && uv pip install --no-cache --python /opt/bilayers/bin/python "bilayers-auto-container @ git+https://github.com/NL-BioImaging/bilayers-auto-container.git@<template tag>"     && chmod -R a+rX /opt/bilayers /opt/uv-python
 ENTRYPOINT ["/opt/bilayers/bin/python", "/app/wrapper.py"]
 ```
 
@@ -268,7 +277,7 @@ tests and CI.
 If the workflow needs `bilayers_auto` changes that are not on GitHub yet, build the local
 container test from a copy of the repository whose bilayers layer installs a wheel of the local
 template (`pip wheel --no-deps -w <copy>/wheels <template>`), say so in the notes, and rebuild
-from GitHub once the template is pushed.
+from GitHub once the template has a release tag with them, pinned to that tag.
 
 Label the image with the same generated-with notice, so that it stays visible
 in the image itself (`docker inspect`), outside the repository:

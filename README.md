@@ -138,6 +138,16 @@ repository's Actions secrets (`REGISTRY_USERNAME`, `REGISTRY_TOKEN`; or `DOCKERH
 client reads `config.yaml` at the tag, so the tag, `docker_image.tag` and the image always agree,
 and a tag never exists before its image.
 
+### Template releases
+
+Generated workflow repositories install this template pinned to a release tag
+(`bilayers-auto-container @ git+https://github.com/NL-BioImaging/bilayers-auto-container.git@vX.Y.Z`,
+in the Dockerfile and `requirements-dev.txt`), so rebuilding a released workflow later installs the
+same template. A change here reaches a workflow only once it is released: set `version` in
+`pyproject.toml`, tag `vX.Y.Z` on `main` with a GitHub release, and move the workflow's pin with
+its `update-workflow` skill. Dependencies without releases (`bilayers-schema`) are pinned to a
+commit in `pyproject.toml`.
+
 ## Use of AI
 
 Generative AI coding assistants were used in developing this software, including tests and documentation.
