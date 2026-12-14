@@ -26,7 +26,7 @@ def write_ro_crate(config_path: Path, input_paths: Sequence[Path], output_paths:
     The crate holds ``ro-crate-metadata.json``, the bilayers config (the workflow, as
     mainEntity), the run's ``parameters`` written to ``parameters.yaml`` (about the run), and
     copies of each output, the run's result. The inputs are its object, referenced by their
-    file URI unless ``copy_inputs``: every image found in the output folder is imported,
+    path relative to the crate unless ``copy_inputs``: every image found in the output folder is imported,
     so a copy would re-import the input. The run has its name, start and end
     time, and the ``software`` implementing the workflow (the container image, see ``software_of``).
     """

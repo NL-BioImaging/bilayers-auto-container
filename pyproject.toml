@@ -15,7 +15,8 @@ dependencies = [
     # not on PyPI
     "bilayers-schema @ git+https://github.com/bilayer-containers/bilayers-schema.git",
     "biomero-converter>=0.2.1",
-    "fair-metadata-integration>=0.9.1",
+    # 0.15: inputs outside the crate by their relative localPath, and a fame.json / seek.json next to them packaged
+    "fair-metadata-integration>=0.15.0",
 ]
 
 [project.optional-dependencies]

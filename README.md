@@ -41,7 +41,8 @@ to TIFF for it and its TIFF labels back to OME-Zarr.
    `format` does not list are converted to one it lists; `OUTPUT_FORMAT=zarr|tiff|keep`).
 5. **FAIRifies the output folder** (`fair.py`): fair-metadata-integration makes it a Workflow RO-Crate
    (`ro-crate-metadata.json`, the config, the run's values in `parameters.yaml`, the outputs; the input is
-   referenced by its `file://` URI, not copied).
+   referenced by its path relative to the crate, not copied). A `fame.json` or `seek.json` next to the input (the
+   ISA record of the data, e.g. in FAME) is packaged in the crate as it is.
 6. **Optionally zips it**, stored without compression (`ZIP_OUTPUT=true`).
 
 The defaults match the Slurm client: it zips `data/out` itself and imports every image found in it, so the
