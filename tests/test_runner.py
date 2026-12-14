@@ -22,21 +22,25 @@ def test_zarr_in_declared_tiff_out_with_ro_crate(spec, config_path, zarr_folder)
     """The Slurm client gives OME-Zarr; the TIFF tool runs on converted input (required: it reads TIFF only); its TIFF
     labels are not converted back, as the workflow declares TIFF output.
 
-    The run's values are in parameters.yaml under their sections, as the config has them, so the crate
+    The input is referenced by its path relative to the crate, and the record file in it (the FAME record of the
+    data) is packaged in the crate as it is. The run's values are in parameters.yaml under their sections, as the config has them, so the crate
     raises no warning about values the workflow lacks."""
     data_path = zarr_folder.parents[1]
+    record = '{"url": "https://seek.famenl.org/assays/46"}'
+    (data_path / "data" / "in" / "fame.json").write_text(record)
     argv = slurm_argv(config_path, data_path, threshold_method="otsu", min_diameter=1, max_diameter=50)
     assert run(argv, spec=spec) == 0
     out = data_path / "data" / "out"
     assert [path.name for path in find_images(out)] == ["blobs_output.tiff"]
     crate = json.loads((out / "ro-crate-metadata.json").read_text())
     ids = {entity["@id"].rstrip("/") for entity in crate["@graph"]}
-    input_uri = (data_path / "data" / "in").resolve().as_uri()
-    assert {config_path.name, "blobs_output.tiff", input_uri} <= ids
+    assert {config_path.name, "blobs_output.tiff", "#in", "fame.json"} <= ids
     for entity_id in (config_path.name, "blobs_output.tiff"):
         assert (out / entity_id).exists(), f"{entity_id} not in the crate"
     entities = {entity["@id"]: entity for entity in crate["@graph"]}
     assert entities["parameters.yaml"]["about"] == {"@id": "#run"}
+    assert entities["#in"]["localPath"] == "../in"
+    assert (out / "fame.json").read_text() == record and entities["fame.json"]["about"] == {"@id": "./"}
     run_entity = entities["#run"]
     assert run_entity["startTime"] <= run_entity["endTime"] and "name" in run_entity
     software = [e for e in crate["@graph"] if e.get("@type") == "SoftwareApplication"]
