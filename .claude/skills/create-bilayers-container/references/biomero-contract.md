@@ -45,6 +45,17 @@ zip to the OMERO server, and `SLURM_Import_Results` (biomero-scripts) unzips it 
 - attaches other files (`.json`, `.yaml`, arrays, ...) only with "attach file outputs";
 - can attach the whole job zip to the project.
 
+Label images (from outputs with `subtype: [label]`, see
+[container-contract.md](container-contract.md)):
+
+- standalone label images (`output_labels_only` true, the default) are imported as images; with
+  `Output_Create_ROIs`, Labels2Rois turns them into ROIs on their source images. It pairs a label
+  image with its source by `ROI_Label_Pattern` or else by name hints (`mask`, `label`, `segment`,
+  `instance`, `prediction` in the name beyond the source's), which the container's naming gives;
+- labels inside an image copy (`output_labels_only` false) are found as `*.zarr/labels/*` with
+  `Import_Label_Zarrs`; `Import_Only_Labels` then skips the copied image, which would otherwise be
+  imported again.
+
 It has no RO-Crate handling, and images inside a nested zip are not imported. Hence the
 container's defaults: no zip, and no input copy in `data/out` (it would be imported again).
 
