@@ -110,6 +110,6 @@ params = yaml.safe_load(open("out/parameters.yaml"))
   dimensions (unless the workflow changes them) and the declared format.
 - Compare with expected results: `bilayers-auto compare <output folder> <expected folder>`
   (from `requirements-dev.txt`): label images by foreground Dice and object count, other
-  images and CSV/TSV numbers within a relative tolerance, other files identical.
+  images and CSV/TSV (and tab-separated `.txt`) numbers within a relative tolerance, other files identical.
 - Results that look wrong: first compare `parameters.yaml` with what was intended, and the
   image version with the one tested; then see the `update-workflow` skill.

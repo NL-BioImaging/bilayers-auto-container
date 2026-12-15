@@ -76,3 +76,30 @@ def test_colour_png_on_white_is_compared_by_intensities(tmp_path):
     assert not result.ok and "intensities" in result.detail
     Image.fromarray(chart(False)).save(out / "chart.png")
     assert compare_outputs(out, expected)[0].ok
+
+
+def test_tab_separated_txt_tables_compared_within_tolerance(tmp_path):
+    """CellProfiler exports tables as tab-separated .txt: compared as tables, not byte for byte."""
+    out, expected = tmp_path / "out", tmp_path / "expected"
+    out.mkdir(), expected.mkdir()
+    (expected / "Nuclei.txt").write_text("ImageNumber\tArea\n1\t100.0\n2\t200.0\n")
+    (out / "Nuclei.txt").write_text("ImageNumber\tArea\n1\t100.00001\n2\t200.0\n")
+    result = compare_outputs(out, expected)[0]
+    assert result.ok and "table" in result.detail
+    (out / "Nuclei.txt").write_text("ImageNumber\tArea\n1\t150.0\n2\t200.0\n")
+    assert not compare_outputs(out, expected)[0].ok
+    (expected / "notes.txt").write_text("free text\n")  # no tabs: still compared byte for byte
+    (out / "notes.txt").write_text("free text\n")
+    assert all(result.ok for result in compare_outputs(out, expected) if result.expected.name == "notes.txt")
+
+
+def test_command_prints_forward_slashes(config_path, capsys):
+    """bilayers-auto command on Windows prints the container's /data/in, not \\data\\in."""
+    from bilayers_auto.cli import main
+    from bilayers_auto.spec import BilayersSpec
+
+    spec = BilayersSpec(config_path)
+    tag = next(item["cli_tag"] for item in spec.parsed["inputs"].values() if item.get("cli_tag"))
+    assert main(["command", str(config_path), "--", f"{tag}=/data/in"]) == 0
+    printed = capsys.readouterr().out
+    assert "/data/in" in printed and "\\data" not in printed

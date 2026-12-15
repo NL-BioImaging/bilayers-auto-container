@@ -387,7 +387,7 @@ All of these must pass before the workflow is reported as done:
    With expected outputs, every expected file must match an output (same name ignoring the image
    format, or the output name starting with it, e.g. `a.tif` ~ `a_labels.ome.zarr`): label images
    (integer images with flat objects) by foreground Dice (`--min-dice`, default 0.9) and object
-   count, other images and CSV/TSV numbers within `--rtol` (default 1e-3; `--mode
+   count, other images and CSV/TSV (and tab-separated `.txt`) numbers within `--rtol` (default 1e-3; `--mode
    labels|intensities` overrides the detection), other files identical. These are checks of the
    results within margins (result quality), not of identity (software quality is the other
    checks): label images by Dice and object counts within `--count-rtol` (default 5%, rounded down: under 20 objects

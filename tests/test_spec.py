@@ -103,10 +103,10 @@ def test_checkbox_forms(tmp_path, config_path):
 
 def test_command_uses_bilayers_generator(config_path):
     spec = BilayersSpec(config_path)
-    values = spec.parse_args(["--folder", str(Path("/data/my in")), "--threshold_method", "li"])
+    values = spec.parse_args(["--folder", Path("/data/my in").as_posix(), "--threshold_method", "li"])
     assert spec.command(values) == [
         "python", "-m", "bilayers_algorithms.classical_segmentation.classical_segmentation",
-        "--folder", str(Path("/data/my in")), "--threshold_method", "li", "--min_size", "5.0", "--max_size", "20.0",
+        "--folder", Path("/data/my in").as_posix(), "--threshold_method", "li", "--min_size", "5.0", "--max_size", "20.0",
         "--save_dir", "/data/out",
     ]
 
@@ -119,4 +119,4 @@ def test_outputs_with_cli_tag_are_passed(tmp_path, config_path):
     path.write_text(yaml.safe_dump(config))
     spec = BilayersSpec(path)
     command = spec.command(spec.parse_args(["--out", "/results"]))
-    assert command[-2:] == ["--out", str(Path("/results"))]
+    assert command[-2:] == ["--out", Path("/results").as_posix()]
