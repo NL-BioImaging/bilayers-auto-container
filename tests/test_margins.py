@@ -1,0 +1,57 @@
+"""Result checks within margins (result quality, not identity), and the plain-TIFF helper."""
+import numpy as np
+import pytest
+import tifffile
+
+from bilayers_auto.compare import compare_images, compare_outputs
+from bilayers_auto.conversion import plain_tiffs
+
+
+def _labels(n, size=128):
+    image = np.zeros((size, size), dtype=np.uint16)
+    for index in range(n):
+        y, x = divmod(index, 10)
+        image[2 + 12 * y:10 + 12 * y, 2 + 12 * x:10 + 12 * x] = index + 1
+    return image
+
+
+def test_object_counts_within_a_margin():
+    expected = _labels(60)
+    one_missing = expected.copy()
+    one_missing[one_missing == 60] = 0
+    ok, detail = compare_images(one_missing, expected)
+    assert ok and "± 3" in detail  # 59 of 60: within 5 %
+    far = expected.copy()
+    far[far > 50] = 0
+    assert not compare_images(far, expected)[0]  # 50 of 60: outside
+    assert not compare_images(one_missing, expected, count_rtol=0)[0]  # exact when asked
+
+
+def test_png_compared_within_tolerance(tmp_path):
+    from PIL import Image
+
+    out, expected = tmp_path / "out", tmp_path / "expected"
+    out.mkdir(), expected.mkdir()
+    image = np.tile(np.arange(256, dtype=np.uint8), (16, 1))
+    Image.fromarray(image).save(expected / "overlay.png")
+    shifted = image.copy()
+    shifted[0, 0] = 1  # one pixel off by 1 of 255: not identical, within rtol 1e-2
+    Image.fromarray(shifted).save(out / "overlay.png")
+    assert not compare_outputs(out, expected)[0].ok  # default rtol 1e-3: 1/255 is outside
+    assert compare_outputs(out, expected, rtol=1e-2)[0].ok
+
+
+@pytest.mark.parametrize("channels_last", [False, True])
+def test_plain_tiffs(tmp_path, channels_last):
+    source, dest = tmp_path / "in", tmp_path / "plain"
+    source.mkdir()
+    data = np.arange(3 * 8 * 9, dtype=np.uint16).reshape(1, 3, 1, 8, 9)  # TCZYX, as converted from OME-Zarr
+    tifffile.imwrite(source / "a.ome.tif", data, metadata={"axes": "TCZYX"})
+    tifffile.imwrite(source / "b.tif", np.zeros((1, 1, 1, 8, 9), dtype=np.uint16), metadata={"axes": "TCZYX"})
+    (source / "notes.txt").write_text("x")
+    plain_tiffs(source, dest, channels_last=channels_last)
+    a = tifffile.imread(dest / "a.tif")
+    assert a.shape == ((8, 9, 3) if channels_last else (3, 8, 9))
+    assert np.array_equal(a, np.moveaxis(data[0, :, 0], 0, -1) if channels_last else data[0, :, 0])
+    assert tifffile.imread(dest / "b.tif").shape == (8, 9)
+    assert (dest / "notes.txt").read_text() == "x"

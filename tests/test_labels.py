@@ -97,8 +97,8 @@ def test_label_that_does_not_fit_stays_standalone(spec, config_path, zarr_folder
     argv = slurm_argv(config_path, data_path, min_diameter=1, max_diameter=50)
     assert run(argv, spec=spec, tool=tool, output_labels_only=False, ro_crate=False) == 0
     out = data_path / "data" / "out"
-    assert sorted(path.name for path in find_images(out)) == ["blobs.ome.zarr", "blobs_mask.tif"]
-    assert not (out / "blobs.ome.zarr" / "labels").exists()
+    # the image copy got no labels, so it is not written (it would be imported as a new image)
+    assert [path.name for path in find_images(out)] == ["blobs_mask.tif"]
 
 
 def test_label_without_input_image_stays_standalone(tmp_path):
@@ -202,3 +202,55 @@ def test_folder_shared_with_other_images_is_left_alone(spec, tiff_folder, tmp_pa
     out = tmp_path / "out"
     assert run(["--folder", str(tiff_folder), "--save_dir", str(out)], spec=spec, ro_crate=False) == 0
     assert [path.name for path in find_images(out)] == ["blobs_output.tiff"]
+
+
+def test_label_in_copy_gets_the_image_pixel_size(spec, config_path, zarr_folder):
+    """A label image converted from the tool's TIFF (no pixel size) gets the image's pixel sizes and units,
+    and none of the converter's own RO-Crate files."""
+    import numpy as np
+    import tifffile
+
+    image = zarr_folder / "blobs.ome.zarr"
+    document = json.loads((image / ".zattrs").read_text())
+    multiscale = document["multiscales"][0]
+    names = [axis["name"] for axis in multiscale["axes"]]
+    for axis in multiscale["axes"]:
+        if axis["name"] in "yx":
+            axis["unit"] = "micrometer"
+    for level, dataset in enumerate(multiscale["datasets"]):
+        for transform in dataset["coordinateTransformations"]:
+            if transform["type"] == "scale":
+                transform["scale"] = [0.5 * 2 ** level if name in "yx" else value
+                                      for name, value in zip(names, transform["scale"])]
+    (image / ".zattrs").write_text(json.dumps(document))
+
+    def tool(ctx):
+        mask = np.zeros((64, 64), dtype=np.uint16)
+        mask[10:20, 10:20] = 1
+        tifffile.imwrite(ctx.outputs["segmented_images"] / "blobs_mask.tif", mask)
+
+    data_path = zarr_folder.parents[1]
+    argv = slurm_argv(config_path, data_path, min_diameter=1, max_diameter=50)
+    assert run(argv, spec=spec, tool=tool, output_labels_only=False, ro_crate=False) == 0
+    label = data_path / "data" / "out" / "blobs.ome.zarr" / "labels" / "blobs_mask"
+    label_ms = _attrs(label)["multiscales"][0]
+    axes = [axis["name"] for axis in label_ms["axes"]]
+    scale0 = next(t for t in label_ms["datasets"][0]["coordinateTransformations"] if t["type"] == "scale")["scale"]
+    assert dict(zip(axes, scale0))["x"] == 0.5 and dict(zip(axes, scale0))["y"] == 0.5
+    if len(label_ms["datasets"]) > 1:
+        scale1 = next(t for t in label_ms["datasets"][1]["coordinateTransformations"] if t["type"] == "scale")["scale"]
+        assert dict(zip(axes, scale1))["x"] == 1.0
+    assert {axis["name"]: axis.get("unit") for axis in label_ms["axes"]}["x"] == "micrometer"
+    assert not (label / "ro-crate-metadata.json").exists() and not (label / "ro-crate-preview.html").exists()
+
+
+def test_renamed_label_matches_its_input():
+    """A tool that renames its output (CellExpansion: a_Nuclei -> a_Cells) still finds the input."""
+    from pathlib import Path
+
+    from bilayers_auto.labels import _source_image
+
+    sources = [Path("a_Nuclei.tif"), Path("b_Nuclei.tif")]
+    assert _source_image(Path("a_Cells.tif"), sources) == Path("a_Nuclei.tif")
+    assert _source_image(Path("c_Cells.tif"), sources) is None
+    assert _source_image(Path("a_Cells.tif"), [Path("a_Nuclei.tif"), Path("a_Other.tif")]) is None  # ambiguous

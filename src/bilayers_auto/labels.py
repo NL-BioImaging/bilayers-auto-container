@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import shutil
 import tempfile
 from pathlib import Path
@@ -95,6 +96,45 @@ def _axis_sizes(store: Path) -> dict[str, int]:
     return dict(zip(axes, meta.get("shape", [])))
 
 
+def _axis_names(multiscale: dict) -> list[str]:
+    return [axis["name"] if isinstance(axis, dict) else axis for axis in multiscale.get("axes", [])]
+
+
+def _transforms(dataset: dict) -> dict[str, dict]:
+    return {transform["type"]: transform for transform in dataset.get("coordinateTransformations", [])}
+
+
+def _match_image_scale(image: Path, label: Path) -> None:
+    """Give a label image the pixel sizes, origin and units of the image it labels: a label image
+    converted from the tool's output may have none (scale 1), and NGFF viewers place it by them."""
+    _, image_ome = _attrs(image)
+    document, label_ome = _attrs(label)
+    image_ms, label_ms = image_ome["multiscales"][0], label_ome["multiscales"][0]
+    image_axes = _axis_names(image_ms)
+    level0 = _transforms(image_ms["datasets"][0])
+    scale = dict(zip(image_axes, level0.get("scale", {}).get("scale", [])))
+    origin = dict(zip(image_axes, level0.get("translation", {}).get("translation", [])))
+    axes = _axis_names(label_ms)
+    base = _transforms(label_ms["datasets"][0]).get("scale", {}).get("scale") or [1] * len(axes)
+    for dataset in label_ms["datasets"]:
+        transforms = _transforms(dataset)
+        if "scale" in transforms:  # the image's pixel size times the label level's own downsampling
+            transforms["scale"]["scale"] = [scale[axis] * value / reference if axis in scale and reference else value
+                                            for axis, value, reference in zip(axes, transforms["scale"]["scale"], base)]
+        if "translation" in transforms:
+            transforms["translation"]["translation"] = [origin.get(axis, value) for axis, value
+                                                        in zip(axes, transforms["translation"]["translation"])]
+    units = {axis["name"]: axis["unit"] for axis in image_ms.get("axes", []) if isinstance(axis, dict) and "unit" in axis}
+    label_ms["axes"] = [{**axis, "unit": units[axis["name"]]} if isinstance(axis, dict) and axis.get("name") in units
+                        else axis for axis in label_ms.get("axes", [])]
+    _save_attrs(label, document)
+
+
+# what biomero-converter writes into every store it makes besides the image: its own RO-Crate,
+# which the output's crate does not describe inside an image's labels/
+CONVERTER_EXTRAS = ("ro-crate-metadata.json", "ro-crate-preview.html", "ro-crate-preview_files")
+
+
 def _add_to_labels_group(image: Path, name: str) -> None:
     labels = image / "labels"
     labels.mkdir(exist_ok=True)
@@ -119,16 +159,24 @@ def _add_to_labels_group(image: Path, name: str) -> None:
 # --- the two modes ------------------------------------------------------------
 
 def _source_image(label: Path, sources: Iterable[Path]) -> Path | None:
-    """The input image a label image belongs to: the longest input name its name starts with."""
+    """The input image a label image belongs to: the longest input name its name starts with; else,
+    for a tool that renamed its output (e.g. ``a_Nuclei`` -> ``a_Cells``), the one input whose name
+    without its last ``_`` part (``a_``) the label's name starts with."""
+    sources = list(sources)
     stem = conversion.image_stem(label)
     matches = [source for source in sources if stem.startswith(conversion.image_stem(source))]
-    return max(matches, key=lambda source: len(conversion.image_stem(source)), default=None)
+    if matches:
+        return max(matches, key=lambda source: len(conversion.image_stem(source)))
+    renamed = [source for source in sources if (base := conversion.image_stem(source).rpartition("_")[0])
+               and stem.startswith(base + "_")]
+    return renamed[0] if len(renamed) == 1 else None
 
 
 def _with_hint(label: Path, source: Path | None) -> Path:
     """Rename a label image to ``<name>_labels<suffix>`` unless its name already has a label hint."""
     stem = conversion.image_stem(label)
-    distinguishing = stem[len(conversion.image_stem(source)):] if source else stem
+    common = os.path.commonprefix([stem, conversion.image_stem(source)]) if source else ""
+    distinguishing = stem[len(common):]
     if any(hint in distinguishing.lower() for hint in LABEL_NAME_HINTS):
         return label
     renamed = label.with_name(f"{stem}_labels{label.name[len(stem):]}")
@@ -185,7 +233,11 @@ def _into_image(label: Path, image: Path) -> bool:
             raise FileExistsError(f"{dest} already exists")
         _add_to_labels_group(image, name)
         shutil.move(str(store), str(dest))
+        for extra in CONVERTER_EXTRAS:
+            path = dest / extra
+            shutil.rmtree(path) if path.is_dir() else path.unlink(missing_ok=True)
         mark_label_image(dest, source="../../")
+        _match_image_scale(image, dest)
     if label.exists():
         shutil.rmtree(label) if label.is_dir() else label.unlink()
     logger.info("Label image %s -> %s/labels/%s", label.name, image.name, name)
@@ -219,8 +271,8 @@ def finalize_labels(folder: Path, sources: Iterable[Path], labels_only: bool = T
         # the label images left are standalone; rename them first, they may have an input image's name
         written = [_standalone(label, source) for label, source in standalone]
         for image in copies.values():
-            if image is None:
-                continue
+            if image is None or not (image / "labels").is_dir():
+                continue  # an image copy without labels is not written: it would be imported as a new image
             dest = folder / image.name
             if dest.exists():
                 raise FileExistsError(f"{dest} already exists: cannot write the image copy with its labels")
