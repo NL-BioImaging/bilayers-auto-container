@@ -199,7 +199,13 @@ then `descriptor.yaml`, then `config.yaml`, so a leftover descriptor silently ke
 in the old BIAFLOWS mode; it is also no longer copied into the image. `bilayers-auto
 to-biaflows` regenerates one if a BIAFLOWS-only deployment ever needs it. Remove other files of
 the old interface too (BIAFLOWS/Cytomine-only code and dependencies).
-Use `examples/classical_segmentation/` only as a reference for the form of a finished workflow.
+Build every file from this skill, its references and the template's own files only. Do not
+open, read or copy other generated workflow repositories (e.g. `bilayers_*` workflows), not
+even for a similar tool: they may predate the current skill and carry its old choices. The only
+example is the template's `examples/classical_segmentation/`, for the form of a finished
+workflow. If the skill lacks something a conversion needs, improve the skill or the template
+instead. (Reading an existing workflow repository is fine when it is itself the task, e.g.
+moving it to a new template tag.)
 
 ## 3. Write `config.yaml`
 
