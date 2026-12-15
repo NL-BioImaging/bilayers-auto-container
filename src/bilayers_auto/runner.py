@@ -14,6 +14,9 @@ Settings can be passed to :func:`run` or overridden with environment variables:
 ``RO_CRATE``        make the output folder a Workflow RO-Crate (default ``true``)
 ``RO_CRATE_INPUT``  ``reference`` the input in the crate (default) or ``copy`` it into the output folder
 ``ZIP_OUTPUT``      replace the output folder contents by one uncompressed zip (default ``false``)
+``OUTPUT_LABELS_ONLY`` for outputs with ``subtype: label``: only label images (default ``true``), or
+                    ``false``: the labels inside an OME-Zarr copy of their input image; a
+                    ``output_labels_only`` parameter in the spec sets it per run (see ``labels``)
 ``WORKDIR``         folder for staging data (default: next to the output folder)
 
 The defaults leave the output unzipped and without a copy of the input: the Slurm client zips
@@ -34,7 +37,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Sequence
 
-from . import conversion
+from . import conversion, labels
 from .spec import BilayersSpec, RunValues, SpecError, to_bool
 
 logger = logging.getLogger("bilayers_auto")
@@ -54,12 +57,15 @@ class RunContext:
 
     @property
     def params(self) -> dict:
-        return self.values.params
+        """The tool's parameter values: without the parameters bilayers_auto handles itself."""
+        return {name: value for name, value in self.values.params.items() if name not in labels.RESERVED_PARAMS}
 
     def tool_values(self) -> RunValues:
         """The values with input/output folders replaced by the folders the tool should use."""
         values = copy.deepcopy(self.values)
         replaced = {Path(self.values.outputs[name]): path for name, path in self.outputs.items() if self.values.outputs.get(name)}
+        for name in labels.RESERVED_PARAMS:
+            values.params.pop(name, None)
         values.inputs.update(self.inputs)
         values.outputs.update(self.outputs)
         for name in self.spec.output_dir_params():
@@ -88,6 +94,7 @@ ENV_SETTINGS = {
     "ro_crate": "RO_CRATE",
     "ro_crate_input": "RO_CRATE_INPUT",
     "zip_output": "ZIP_OUTPUT",
+    "output_labels_only": "OUTPUT_LABELS_ONLY",
     "workdir": "WORKDIR",
 }
 
@@ -114,7 +121,7 @@ def run(argv: Sequence[str] | None = None, *, spec: str | Path | BilayersSpec, t
         convert_inputs: bool | None = None, tool_formats: Sequence[str] | str | None = None,
         output_format: str | None = None, zarr_format: str | None = None,
         ro_crate: bool | None = None, ro_crate_input: str | None = None, zip_output: bool | None = None,
-        workdir: str | Path | None = None) -> int:
+        output_labels_only: bool | None = None, workdir: str | Path | None = None) -> int:
     """Run the workflow; returns the process exit code."""
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s", stream=sys.stdout)
     try:
@@ -134,7 +141,11 @@ def run(argv: Sequence[str] | None = None, *, spec: str | Path | BilayersSpec, t
             "ro_crate": to_bool(_setting("ro_crate", ro_crate, True)),
             "ro_crate_input": _setting("ro_crate_input", ro_crate_input, "reference"),
             "zip_output": to_bool(_setting("zip_output", zip_output, False)),
+            "output_labels_only": to_bool(_setting("output_labels_only", output_labels_only, True)),
         }
+        # the spec's output_labels_only parameter (the run's value) overrides the setting
+        if values.params.get(labels.OUTPUT_LABELS_ONLY) is not None:
+            settings["output_labels_only"] = to_bool(values.params[labels.OUTPUT_LABELS_ONLY])
         if settings["ro_crate_input"] not in ("reference", "copy"):
             raise SpecError(f"RO_CRATE_INPUT must be 'reference' or 'copy', not {settings['ro_crate_input']!r}")
         final_outputs = {name: path for name, path in values.outputs.items() if path is not None}
@@ -195,11 +206,24 @@ def _run(spec, values, tool, final_outputs, work, settings) -> None:
             conversion.convert_in_place(final, target, settings["zarr_format"], allowed)
 
     input_paths = [values.inputs[name] for name in spec.folder_inputs() if name in tool_inputs]
+    label_folders = _label_folders(spec, final_outputs)
+    source_images = [image for name in spec.folder_inputs() if name in tool_inputs
+                     and spec.inputs[name].get("type") == "image"
+                     for image in conversion.find_images(Path(values.inputs[name]))]
+
+    def finalize_labels(final: Path, results: Path) -> None:
+        if final in label_folders and results.is_dir():
+            labels.finalize_labels(results, source_images, settings["output_labels_only"], settings["zarr_format"])
+
+    for final in label_folders:
+        if final not in staging:
+            finalize_labels(final, final)
     for final, folder in staging.items():
         results = folder
         if target:
             results = work / "results" / folder.name if fair else final
             conversion.finalize_output(folder, results, target, settings["zarr_format"], allowed)
+        finalize_labels(final, results)
         if fair:
             from .fair import run_name, run_parameters, software_of, write_ro_crate
 
@@ -213,5 +237,19 @@ def _run(spec, values, tool, final_outputs, work, settings) -> None:
 
         for final in dict.fromkeys(final_outputs.values()):
             zip_folder(final, spec.parsed.get("algorithm_folder_name") or "output")
+
+def _label_folders(spec, final_outputs) -> set[Path]:
+    """Output folders that hold label images only: those of outputs with ``subtype: label`` that
+    no other image output writes to."""
+    folders = {}
+    for name, final in final_outputs.items():
+        item = spec.outputs[name]
+        if item.get("type") == "image":
+            folders.setdefault(final, []).append(labels.is_label_output(item))
+    for final, kinds in folders.items():
+        if any(kinds) and not all(kinds):
+            logger.warning("%s holds label and other images: its label images are left as the tool wrote them", final)
+    return {final for final, kinds in folders.items() if all(kinds)}
+
 
 __all__ = ["RunContext", "run", "run_command"]
