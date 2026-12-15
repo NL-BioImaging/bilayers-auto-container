@@ -178,7 +178,10 @@ def _compare(actual: Path, expected: Path, min_dice: float, rtol: float, mode: s
     if image_format(expected):
         return compare_images(read_image(actual), read_image(expected), min_dice, rtol, mode, count_rtol)
     if expected.suffix.lower() in RASTER_SUFFIXES:
-        return compare_images(read_raster(actual), read_raster(expected), min_dice, rtol, mode, count_rtol)
+        actual_image, expected_image = read_raster(actual), read_raster(expected)
+        if mode == "auto" and expected_image.ndim == 3:
+            mode = "intensities"  # colour (channels last): grey pixels have equal R, G, B, which looks like labels
+        return compare_images(actual_image, expected_image, min_dice, rtol, mode, count_rtol)
     if expected.suffix.lower() in (".csv", ".tsv"):
         return compare_tables(actual, expected, rtol)
     if expected.suffix.lower() == ".json":

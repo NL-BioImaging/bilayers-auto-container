@@ -222,6 +222,13 @@ def test_label_in_copy_gets_the_image_pixel_size(spec, config_path, zarr_folder)
             if transform["type"] == "scale":
                 transform["scale"] = [0.5 * 2 ** level if name in "yx" else value
                                       for name, value in zip(names, transform["scale"])]
+        # a stage position as the image's origin, plus each level's own half-pixel offset
+        dataset["coordinateTransformations"] = [t for t in dataset["coordinateTransformations"]
+                                                if t["type"] != "translation"]
+        dataset["coordinateTransformations"].append(
+            {"type": "translation", "translation": [{"y": 100.0, "x": 200.0}.get(name, 0.0)
+                                                    + (0.25 * (2 ** level - 1) if name in "yx" else 0.0)
+                                                    for name in names]})
     (image / ".zattrs").write_text(json.dumps(document))
 
     def tool(ctx):
@@ -241,6 +248,15 @@ def test_label_in_copy_gets_the_image_pixel_size(spec, config_path, zarr_folder)
         scale1 = next(t for t in label_ms["datasets"][1]["coordinateTransformations"] if t["type"] == "scale")["scale"]
         assert dict(zip(axes, scale1))["x"] == 1.0
     assert {axis["name"]: axis.get("unit") for axis in label_ms["axes"]}["x"] == "micrometer"
+
+    def translation(level):
+        transforms = label_ms["datasets"][level]["coordinateTransformations"]
+        found = [t for t in transforms if t["type"] == "translation"]
+        return dict(zip(axes, found[0]["translation"])) if found else None
+
+    assert translation(0)["y"] == 100.0 and translation(0)["x"] == 200.0  # added: the label had none
+    if len(label_ms["datasets"]) > 1:  # each level keeps its own offset (half the pixel-size growth)
+        assert translation(1)["x"] == pytest.approx(200.25)
     assert not (label / "ro-crate-metadata.json").exists() and not (label / "ro-crate-preview.html").exists()
 
 

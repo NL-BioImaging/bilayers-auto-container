@@ -22,7 +22,13 @@ If its image entrypoint is already a Slurm-aware wrapper, it may not need this t
   `biaflows_tool` writes the descriptor BiaflowsJob reads in local mode from `config.yaml` into
   the work folder (without the reserved `output_labels_only`) and passes it with `--descriptor`,
   and sets `HOME` to the work folder (the BIAFLOWS helpers write `$HOME/standalone/tmp`): no
-  descriptor in the repository or the image.
+  descriptor in the repository or the image. So every parameter the wrapper reads
+  (`bj.parameters.<id>`) must stay in `config.yaml` under its descriptor id: one left out fails
+  in the wrapper (`AttributeError`). Files the image keeps under `/root` (model caches such as
+  `~/.cellpose/models`, `~/.keras/keras.json`) are then not found: point the tool at them with its
+  own environment variable (e.g. `CELLPOSE_LOCAL_MODELS_PATH`, `KERAS_HOME`) in the Dockerfile,
+  which also works under Singularity (where `HOME` is the caller's), or use `home=False`. A
+  wrapper whose argument parser refuses `--descriptor` takes `descriptor=False`.
 - BIAFLOWS tools often read only plain 2-D TIFFs, while converted (OME-)TIFF is TCZYX: in the
   hook, `ctx.inputs[name] = conversion.plain_tiffs(ctx.inputs[name], ctx.workdir / "plain")`
   drops the singleton axes; `channels_last=True` interleaves the channels for tools that read a

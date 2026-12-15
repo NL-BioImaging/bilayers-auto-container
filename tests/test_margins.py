@@ -55,3 +55,24 @@ def test_plain_tiffs(tmp_path, channels_last):
     assert np.array_equal(a, np.moveaxis(data[0, :, 0], 0, -1) if channels_last else data[0, :, 0])
     assert tifffile.imread(dest / "b.tif").shape == (8, 9)
     assert (dest / "notes.txt").read_text() == "x"
+
+
+def test_colour_png_on_white_is_compared_by_intensities(tmp_path):
+    """Grey pixels have equal R, G, B: a colour chart must not be taken for a label image."""
+    from PIL import Image
+
+    out, expected = tmp_path / "out", tmp_path / "expected"
+    out.mkdir(), expected.mkdir()
+
+    def chart(rising):
+        image = np.full((64, 64, 3), 255, dtype=np.uint8)
+        for x in range(64):
+            image[63 - x if rising else x, x] = (200, 30, 30)
+        return image
+
+    Image.fromarray(chart(False)).save(expected / "chart.png")
+    Image.fromarray(chart(True)).save(out / "chart.png")
+    result = compare_outputs(out, expected)[0]
+    assert not result.ok and "intensities" in result.detail
+    Image.fromarray(chart(False)).save(out / "chart.png")
+    assert compare_outputs(out, expected)[0].ok

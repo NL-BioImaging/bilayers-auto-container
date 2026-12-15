@@ -115,15 +115,23 @@ def _match_image_scale(image: Path, label: Path) -> None:
     scale = dict(zip(image_axes, level0.get("scale", {}).get("scale", [])))
     origin = dict(zip(image_axes, level0.get("translation", {}).get("translation", [])))
     axes = _axis_names(label_ms)
-    base = _transforms(label_ms["datasets"][0]).get("scale", {}).get("scale") or [1] * len(axes)
+    first = _transforms(label_ms["datasets"][0])
+    base = first.get("scale", {}).get("scale") or [1] * len(axes)
+    base_shift = first.get("translation", {}).get("translation") or [0] * len(axes)
+    # pixel size per axis: the image's, else the label's own (axes the image does not have)
+    factor = [scale[axis] / reference if axis in scale and reference else 1 for axis, reference in zip(axes, base)]
     for dataset in label_ms["datasets"]:
         transforms = _transforms(dataset)
         if "scale" in transforms:  # the image's pixel size times the label level's own downsampling
-            transforms["scale"]["scale"] = [scale[axis] * value / reference if axis in scale and reference else value
-                                            for axis, value, reference in zip(axes, transforms["scale"]["scale"], base)]
+            transforms["scale"]["scale"] = [value * f for value, f in zip(transforms["scale"]["scale"], factor)]
+        # the image's origin plus the label level's own offset (half a pixel per downsampling), rescaled
+        shift = transforms.get("translation", {}).get("translation") or [0] * len(axes)
+        translation = [origin.get(axis, 0) + (value - reference) * f
+                       for axis, value, reference, f in zip(axes, shift, base_shift, factor)]
         if "translation" in transforms:
-            transforms["translation"]["translation"] = [origin.get(axis, value) for axis, value
-                                                        in zip(axes, transforms["translation"]["translation"])]
+            transforms["translation"]["translation"] = translation
+        elif any(translation):
+            dataset["coordinateTransformations"].append({"type": "translation", "translation": translation})
     units = {axis["name"]: axis["unit"] for axis in image_ms.get("axes", []) if isinstance(axis, dict) and "unit" in axis}
     label_ms["axes"] = [{**axis, "unit": units[axis["name"]]} if isinstance(axis, dict) and axis.get("name") in units
                         else axis for axis in label_ms.get("axes", [])]
@@ -255,7 +263,7 @@ def finalize_labels(folder: Path, sources: Iterable[Path], labels_only: bool = T
     labels = conversion.find_images(folder)
     if labels_only:
         return [_standalone(label, _source_image(label, sources)) for label in labels]
-    standalone, copies = [], {}
+    standalone, copies, labelled = [], {}, set()
     staging = Path(tempfile.mkdtemp(prefix=".images-", dir=folder))
     try:
         for label in labels:
@@ -268,10 +276,12 @@ def finalize_labels(folder: Path, sources: Iterable[Path], labels_only: bool = T
                                "(an import of only the labels inside images skips it)", label.name)
             if image is None or not _into_image(label, image):
                 standalone.append((label, source))
+            else:
+                labelled.add(image)
         # the label images left are standalone; rename them first, they may have an input image's name
         written = [_standalone(label, source) for label, source in standalone]
         for image in copies.values():
-            if image is None or not (image / "labels").is_dir():
+            if image not in labelled:
                 continue  # an image copy without labels is not written: it would be imported as a new image
             dest = folder / image.name
             if dest.exists():

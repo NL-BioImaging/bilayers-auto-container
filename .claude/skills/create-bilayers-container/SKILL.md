@@ -390,7 +390,8 @@ All of these must pass before the workflow is reported as done:
    count, other images and CSV/TSV numbers within `--rtol` (default 1e-3; `--mode
    labels|intensities` overrides the detection), other files identical. These are checks of the
    results within margins (result quality), not of identity (software quality is the other
-   checks): label images by Dice and object counts within `--count-rtol` (default 5%), images,
+   checks): label images by Dice and object counts within `--count-rtol` (default 5%, rounded down: under 20 objects
+   the count must match), images,
    also PNG/JPEG, and numbers within `--rtol`. Write the tests with these margins, not with
    byte- or pixel-identical comparisons, so a fix, another pinned version or another platform
    that keeps the results within them still passes; report an exact match with a reference run
