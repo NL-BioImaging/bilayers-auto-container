@@ -4,11 +4,15 @@ Every file in the expected folder must have a matching output: the output with t
 (ignoring the image format, e.g. ``a.tif`` matches ``a.ome.zarr``), else one whose name starts
 with the expected name (``a_labels.tif``), else the only output image when there is one.
 
+These are checks of the results within margins (result quality), not of identity: an output
+that is not byte-identical to the expected one (another pinned version, a fix, the platform)
+passes as long as it is within them.
+
 - Label images (integer images whose objects are flat, see ``is_labels``; or ``mode="labels"``):
   the foreground overlap (Dice) must be at least ``min_dice`` and, when the output has instance
-  labels, the object counts must match (label values themselves may differ).
-- Other images (or ``mode="intensities"``): values must agree within ``rtol`` (relative to the
-  expected value range).
+  labels, the object counts must agree within ``count_rtol`` (relative; label values may differ).
+- Other images, also PNG/JPEG (or ``mode="intensities"``): values must agree within ``rtol``
+  (relative to the expected value range).
 - CSV/TSV tables: same shape, text cells equal, numbers within ``rtol``.
 - Other files: identical content. Metadata the run generates (RO-Crate) is not compared.
 """
@@ -26,6 +30,7 @@ from .fair import CRATE_METADATA
 
 SKIPPED = {CRATE_METADATA, "parameters.yaml", "config.yaml", "ro-crate-preview.html", "ro-crate-preview_files"}
 MODES = ("auto", "labels", "intensities")
+RASTER_SUFFIXES = (".png", ".jpg", ".jpeg", ".bmp")
 LABEL_FLATNESS = 0.9  # share of equal neighbouring foreground pixels from which an image counts as labels
 
 
@@ -71,7 +76,8 @@ def is_labels(array) -> bool:
     return not pairs.any() or float((left[pairs] == right[pairs]).mean()) >= LABEL_FLATNESS
 
 
-def compare_images(actual, expected, min_dice: float = 0.9, rtol: float = 1e-3, mode: str = "auto") -> tuple[bool, str]:
+def compare_images(actual, expected, min_dice: float = 0.9, rtol: float = 1e-3, mode: str = "auto",
+                   count_rtol: float = 0.05) -> tuple[bool, str]:
     """``mode``: ``labels``, ``intensities`` or ``auto`` (labels when the expected image looks like one)."""
     import numpy as np
 
@@ -84,8 +90,9 @@ def compare_images(actual, expected, min_dice: float = 0.9, rtol: float = 1e-3, 
         total = fg_actual.sum() + fg_expected.sum()
         dice = 1.0 if total == 0 else 2 * np.logical_and(fg_actual, fg_expected).sum() / total
         n_actual, n_expected = len(np.unique(actual[fg_actual])), len(np.unique(expected[fg_expected]))
-        detail = f"labels: Dice {dice:.3f} (min {min_dice}), objects {n_actual} (expected {n_expected})"
-        counts_ok = n_actual == n_expected or n_actual <= 1  # a binary mask has no object count
+        margin = math.floor(count_rtol * n_expected)  # small counts stay exact
+        detail = f"labels: Dice {dice:.3f} (min {min_dice}), objects {n_actual} (expected {n_expected} ± {margin})"
+        counts_ok = abs(n_actual - n_expected) <= margin or n_actual <= 1  # a binary mask has no object count
         return bool(dice >= min_dice and counts_ok), detail
     expected_f, actual_f = expected.astype(np.float64), actual.astype(np.float64)
     scale = float(np.ptp(expected_f)) or 1.0
@@ -157,9 +164,24 @@ def unpack(output: Path, workdir: Path) -> Path:
     return output
 
 
-def _compare(actual: Path, expected: Path, min_dice: float, rtol: float, mode: str) -> tuple[bool, str]:
+def read_raster(path: Path):
+    """A PNG/JPEG/BMP image as an array."""
+    import numpy as np
+    from PIL import Image
+
+    with Image.open(path) as image:
+        return np.squeeze(np.asarray(image))
+
+
+def _compare(actual: Path, expected: Path, min_dice: float, rtol: float, mode: str,
+             count_rtol: float = 0.05) -> tuple[bool, str]:
     if image_format(expected):
-        return compare_images(read_image(actual), read_image(expected), min_dice, rtol, mode)
+        return compare_images(read_image(actual), read_image(expected), min_dice, rtol, mode, count_rtol)
+    if expected.suffix.lower() in RASTER_SUFFIXES:
+        actual_image, expected_image = read_raster(actual), read_raster(expected)
+        if mode == "auto" and expected_image.ndim == 3:
+            mode = "intensities"  # colour (channels last): grey pixels have equal R, G, B, which looks like labels
+        return compare_images(actual_image, expected_image, min_dice, rtol, mode, count_rtol)
     if expected.suffix.lower() in (".csv", ".tsv"):
         return compare_tables(actual, expected, rtol)
     if expected.suffix.lower() == ".json":
@@ -170,7 +192,7 @@ def _compare(actual: Path, expected: Path, min_dice: float, rtol: float, mode: s
 
 
 def compare_outputs(output: Path, expected: Path, min_dice: float = 0.9, rtol: float = 1e-3,
-                    mode: str = "auto") -> list[Comparison]:
+                    mode: str = "auto", count_rtol: float = 0.05) -> list[Comparison]:
     """Compare every expected file with its matching output."""
     output, expected = Path(output), Path(expected)
     outputs = _entries(output)
@@ -184,7 +206,7 @@ def compare_outputs(output: Path, expected: Path, min_dice: float = 0.9, rtol: f
             results.append(Comparison(entry, None, False, "no matching output"))
             continue
         try:
-            ok, detail = _compare(actual, entry, min_dice, rtol, mode)
+            ok, detail = _compare(actual, entry, min_dice, rtol, mode, count_rtol)
         except Exception as error:  # noqa: BLE001 - an unreadable output is a failed comparison
             ok, detail = False, f"cannot read: {error}"
         results.append(Comparison(entry, actual, ok, detail))

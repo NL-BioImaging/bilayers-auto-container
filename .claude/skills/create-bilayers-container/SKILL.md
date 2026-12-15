@@ -300,6 +300,23 @@ RUN python -m pip install uv && uv venv /opt/bilayers --python 3.12     && uv pi
 ENTRYPOINT ["/opt/bilayers/bin/python", "/app/wrapper.py"]
 ```
 
+On older base images:
+
+- uv needs Python >= 3.8 to be installed with pip; on a Python 3.7 image copy its binary instead:
+  `COPY --from=ghcr.io/astral-sh/uv:<version> /uv /usr/local/bin/uv` (pinned).
+- `bilayers_auto`'s environment needs glibc >= 2.28 (its compiled dependencies ship
+  manylinux_2_28 wheels): Debian buster or newer, Ubuntu 20.04 or newer. An image on an older
+  Debian (stretch) moves to the nearest release with the same Python and the tool's pinned
+  packages (e.g. `python:3.7-bullseye`), noted in the generated notes. On glibc 2.27 (Ubuntu
+  18.04, e.g. CellProfiler 4.2.x images) install wheels only (`--only-binary :all:`, with
+  `--no-binary` for the pure-Python packages that ship as source only) and leave out
+  `openslide-bin`, which has no such wheel and is only needed for MIRAX slides (a uv override
+  `openslide-bin; sys_platform == 'never'`).
+- End-of-life Debian releases are on archive.debian.org (or the base image's snapshot.debian.org
+  date): point the apt sources there rather than upgrading the base.
+- The template's `PIP_NO_CACHE_DIR=1` breaks an old apt pip (9.x); unset it for the step that
+  upgrades pip.
+
 Likewise when the tool's dependencies conflict with `bilayers_auto`'s (e.g. zarr 2 vs 3, as for
 Fractal tasks): install the tool into its own venv (`python -m venv /opt/<tool>`) from a
 `requirements-tool.txt` with the exact versions of a working environment (`pip freeze`, without
@@ -371,10 +388,16 @@ All of these must pass before the workflow is reported as done:
    format, or the output name starting with it, e.g. `a.tif` ~ `a_labels.ome.zarr`): label images
    (integer images with flat objects) by foreground Dice (`--min-dice`, default 0.9) and object
    count, other images and CSV/TSV numbers within `--rtol` (default 1e-3; `--mode
-   labels|intensities` overrides the detection), other files identical. A reference run with the
-   same pinned versions should match exactly. A mismatch fails the test; find
+   labels|intensities` overrides the detection), other files identical. These are checks of the
+   results within margins (result quality), not of identity (software quality is the other
+   checks): label images by Dice and object counts within `--count-rtol` (default 5%, rounded down: under 20 objects
+   the count must match), images,
+   also PNG/JPEG, and numbers within `--rtol`. Write the tests with these margins, not with
+   byte- or pixel-identical comparisons, so a fix, another pinned version or another platform
+   that keeps the results within them still passes; report an exact match with a reference run
+   as information (generated notes). A result outside the margins fails the test; find
    out whether the container, the parameters (`--param`) or the expectation is wrong before
-   changing a tolerance, and never loosen one only to pass. `bilayers-auto compare <out> <expected>`
+   changing a margin, and never loosen one only to pass. `bilayers-auto compare <out> <expected>`
    re-checks a kept job. Use `--param name=value` for parameters a meaningful run needs.
    Use `--keep <folder>` and
    inspect `<job>/data/out`: plausible results in the declared output formats (converted only

@@ -11,11 +11,14 @@
 """
 from __future__ import annotations
 
+import json
 import logging
+import os
 import shlex
 import subprocess
 from typing import Any, Callable, Mapping, Sequence
 
+from .labels import RESERVED_PARAMS
 from .spec import BOOLEAN_TYPES, BilayersSpec
 
 logger = logging.getLogger(__name__)
@@ -42,12 +45,30 @@ def biaflows_args(ctx) -> list[str]:
     return args
 
 
-def biaflows_tool(command: str | Sequence[str]) -> Callable:
-    """Tool function running a BIAFLOWS wrapper, e.g. ``biaflows_tool("python3.7 /app/biaflows/wrapper.py")``."""
+def biaflows_tool(command: str | Sequence[str], *, descriptor: bool = True, home: bool = True) -> Callable:
+    """Tool function running a BIAFLOWS wrapper, e.g. ``biaflows_tool("python3.7 /app/biaflows/wrapper.py")``.
+
+    BiaflowsJob reads its parameters' types from a descriptor in local mode (``--descriptor``, by
+    default ``/app/descriptor.json``), which the workflow repository must not hold (the Slurm client
+    would prefer it over ``config.yaml``): with ``descriptor`` it is written from the spec into the
+    work folder (:func:`descriptor_from_bilayers`) and passed with ``--descriptor``. With ``home``,
+    ``HOME`` is a folder in the work folder: the BIAFLOWS helpers write ``$HOME/standalone/tmp``
+    (and tools their settings), and ``HOME`` may be unset or read-only under Singularity.
+    """
     def run_biaflows(ctx) -> None:
-        argv = (shlex.split(command) if isinstance(command, str) else list(command)) + biaflows_args(ctx)
+        argv = shlex.split(command) if isinstance(command, str) else list(command)
+        if descriptor:
+            path = ctx.workdir / "biaflows-descriptor.json"
+            path.write_text(json.dumps(descriptor_from_bilayers(ctx.spec), indent=2), encoding="utf-8")
+            argv += ["--descriptor", str(path)]
+        env = None
+        if home:
+            folder = ctx.workdir / "home"
+            folder.mkdir(parents=True, exist_ok=True)
+            env = {**os.environ, "HOME": str(folder)}
+        argv += biaflows_args(ctx)
         logger.info("Running BIAFLOWS workflow: %s", shlex.join(argv))
-        subprocess.run(argv, check=True)
+        subprocess.run(argv, check=True, env=env)
     return run_biaflows
 
 
@@ -110,8 +131,8 @@ def descriptor_from_bilayers(spec: BilayersSpec, *, image: str | None = None) ->
     citation = next(iter(spec.parsed["citations"].values()), {})
     inputs = []
     for name, item in spec.parameters.items():
-        if item.get("output_dir_set"):
-            continue  # set from --outfolder
+        if item.get("output_dir_set") or name in RESERVED_PARAMS:
+            continue  # set from --outfolder, or handled by bilayers_auto (not passed to the tool)
         if item.get("type") in BOOLEAN_TYPES:
             biaflows_type = "Boolean"
         elif item.get("type") in ("integer", "float"):

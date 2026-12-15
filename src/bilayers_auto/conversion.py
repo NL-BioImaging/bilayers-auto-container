@@ -177,3 +177,32 @@ def finalize_output(tool_folder: Path, final_folder: Path, target: str, zarr_for
             shutil.move(str(entry), str(dest))
             written.append(dest)
     return written
+
+
+def plain_tiffs(source: Path, dest: Path, *, channels_last: bool = False) -> Path:
+    """A folder for tools that read plain TIFFs: the TIFFs in ``source`` with their singleton axes
+    dropped (OME-TIFF from the Slurm client or converted from OME-Zarr is TCZYX, which 2-D tools
+    refuse), written as ``<name>.tif``; with ``channels_last``, channels interleaved (``...YXC``; e.g.
+    for a tool that reads a colour image); other files and folders linked as they are. Use it in a
+    tool hook: ``ctx.inputs[name] = plain_tiffs(ctx.inputs[name], ctx.workdir / "plain")``."""
+    import numpy as np
+    import tifffile
+
+    dest.mkdir(parents=True, exist_ok=True)
+    for entry in sorted(source.iterdir()):
+        if image_format(entry) != TIFF or not entry.is_file():
+            link_or_copy(entry, dest / entry.name)
+            continue
+        with tifffile.TiffFile(entry) as tif:
+            series = tif.series[0]
+            data, axes = series.asarray(), series.axes.upper()
+        keep = [index for index, size in enumerate(data.shape) if size != 1]
+        data = data.reshape([data.shape[index] for index in keep])
+        axes = "".join(axes[index] for index in keep)
+        channel = next((axis for axis in "CS" if axis in axes), None)
+        if channels_last and channel:
+            data = np.moveaxis(data, axes.index(channel), -1)
+        rgb = channels_last and channel is not None and data.shape[-1] == 3
+        tifffile.imwrite(dest / f"{image_stem(entry)}.tif", data, photometric="rgb" if rgb else "minisblack",
+                         planarconfig="contig" if channels_last and channel else None)
+    return dest

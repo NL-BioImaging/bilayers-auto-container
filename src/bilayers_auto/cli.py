@@ -27,8 +27,12 @@ def _read_text(source: str) -> str:
 
 
 def _read_mapping(source: str) -> dict:
-    """Read a JSON/YAML mapping from a path or URL."""
-    return yaml.safe_load(_read_text(source))
+    """Read a JSON/YAML mapping from a path or URL (JSON first: YAML refuses JSON indented with tabs)."""
+    text = _read_text(source)
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        return yaml.safe_load(text)
 
 
 def _write(data: dict, output: str | None, as_json: bool) -> None:
@@ -103,6 +107,7 @@ def main(argv: list[str] | None = None) -> int:
                        help="use synthetic images as input; their labels are the expected output unless --expected")
     check.add_argument("--min-dice", type=float, default=0.9, help="minimum foreground Dice for label images")
     check.add_argument("--rtol", type=float, default=1e-3, help="relative tolerance for intensities and numbers")
+    check.add_argument("--count-rtol", type=float, default=0.05, help="relative tolerance for label object counts")
     check.add_argument("--mode", choices=("auto", "labels", "intensities"), default="auto",
                     help="compare images as labels or intensities (default: detect)")
     _synthetic_options(check, prefix="synthetic-")
@@ -121,6 +126,7 @@ def main(argv: list[str] | None = None) -> int:
     compare.add_argument("expected")
     compare.add_argument("--min-dice", type=float, default=0.9, help="minimum foreground Dice for label images")
     compare.add_argument("--rtol", type=float, default=1e-3, help="relative tolerance for intensities and numbers")
+    compare.add_argument("--count-rtol", type=float, default=0.05, help="relative tolerance for label object counts")
     compare.add_argument("--mode", choices=("auto", "labels", "intensities"), default="auto",
                     help="compare images as labels or intensities (default: detect)")
 
@@ -252,7 +258,7 @@ def _run(args) -> int:
             container_test(Path(args.config), runtime=args.runtime, sample=args.sample, params=params,
                            build=not args.no_build, keep=args.keep, expected=args.expected,
                            synthetic=_synthetic_spec(args, "synthetic-") if args.synthetic else None,
-                           min_dice=args.min_dice, rtol=args.rtol, mode=args.mode)
+                           min_dice=args.min_dice, rtol=args.rtol, mode=args.mode, count_rtol=args.count_rtol)
         except (RuntimeError, subprocess.CalledProcessError) as error:
             print(f"error: {error}", file=sys.stderr)
             return 1
@@ -273,7 +279,7 @@ def _run(args) -> int:
 
         with tempfile.TemporaryDirectory() as workdir:
             results = compare_outputs(unpack(Path(args.output), Path(workdir)), Path(args.expected),
-                                      min_dice=args.min_dice, rtol=args.rtol, mode=args.mode)
+                                      min_dice=args.min_dice, rtol=args.rtol, mode=args.mode, count_rtol=args.count_rtol)
         print("\n".join(str(result) for result in results))
         return int(not all(result.ok for result in results))
     _write(biaflows.descriptor_from_bilayers(BilayersSpec(args.config)), args.output, as_json=True)
