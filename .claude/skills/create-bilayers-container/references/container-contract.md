@@ -36,9 +36,12 @@ The run must write at least one file to the output folder.
    `output_labels_only` true (default) only the label images, each renamed to
    `<name>_labels<suffix>` unless its name already has a label hint (`mask`, `label`, `segment`,
    `instance`, `prediction`) and, for OME-Zarr, given NGFF `image-label` metadata; with false,
-   each label image is written into an OME-Zarr copy of the input image whose name it starts with,
-   as `<image>.zarr/labels/<label name>` (converted to that image's OME-Zarr version; a label image
-   with no single matching input, or with another shape, stays standalone). The copy is OME-Zarr
+   each label image is written into an OME-Zarr copy of the input image whose name it starts with
+   (or, for a tool that renamed it, e.g. `a_Nuclei` -> `a_Cells`, the one input sharing its name
+   up to the last `_`), as `<image>.zarr/labels/<label name>` (converted to that image's OME-Zarr
+   version, with the image's pixel sizes, origin and units); a label image with no single matching
+   input, or with another shape, stays standalone, and an image copy that gets no labels is not
+   written. The copy is OME-Zarr
    whatever `OUTPUT_FORMAT` says. Set by the spec's `output_labels_only` parameter (a reserved
    name: never passed to the tool), whose run value or default then wins; only workflows without
    it use `OUTPUT_LABELS_ONLY` (or `run(output_labels_only=...)`).

@@ -64,8 +64,10 @@ Install the test tools in a venv: `pip install -r requirements-dev.txt`. Docker 
 4. The container on test images: `pytest -m container` (it uses the test data in `tests/`), or
    `bilayers-auto container-test config.yaml` with `--sample <in> --expected <expected>` (or the
    `--synthetic ...` settings in `tests/test_workflow.py`), `--param name=value` as needed and
-   `--keep <folder>` to inspect `<job>/data/out`. Outputs must match the expected results; find
-   out why before changing a tolerance, and never loosen one only to pass.
+   `--keep <folder>` to inspect `<job>/data/out`. Outputs must match the expected results within
+   the margins (Dice, object counts within `--count-rtol`, values within `--rtol`): result quality,
+   not identity, so tests do not compare outputs byte for byte. Find out why a result is outside
+   them before changing a margin, and never loosen one only to pass.
 5. `./run.sh <test input> <scratch output>` on that image (Git Bash on Windows) runs and writes
    the same outputs.
 
