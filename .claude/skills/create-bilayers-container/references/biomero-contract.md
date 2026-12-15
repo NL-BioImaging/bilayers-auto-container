@@ -79,9 +79,8 @@ BIOMERO reads the image from `config.yaml` (`docker_image.org/name`) and its ver
 `_repo` tag; `<key>` is the image folder on the cluster, and `_job` the job script (generated
 when `slurm_script_repo` is empty).
 
-A workflow converted from one the deployment already runs (e.g. a BIAFLOWS `W_*` workflow)
-replaces that entry; it is not added next to it, so users do not see two versions of one
-workflow. Remove the old key's lines (`<old key>`, `_repo`, `_job` and every other
+A converted workflow replaces the entry of its original (SKILL.md, step 8). In BIOMERO:
+remove the old key's lines (`<old key>`, `_repo`, `_job` and every other
 `<old key>_*` option), carry over the settings that still apply to the new entry (e.g.
 `_use_gpu`, `_job_time`, partition or GRES), and replace the old key in any lists that name
 it (e.g. the `[UI]` workflow lists). Find the old entry by its `_repo` URL: the source the

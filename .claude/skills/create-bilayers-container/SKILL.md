@@ -476,5 +476,11 @@ with the repository's Actions secrets `REGISTRY_USERNAME`/`REGISTRY_TOKEN` (or
 the secrets (repository or organization secrets, not environment secrets); never ask for or
 handle the credentials. Check the run, the release, and that the tag is in the registry.
 
+A container converted from an existing workflow (e.g. a BIAFLOWS `W_*` workflow) replaces it.
+Wherever the original is registered or deployed (a BIOMERO `slurm-config.ini`, a BIAFLOWS or
+Cytomine server, a workflow catalog or list), replace its entry with the new container, carrying
+over the settings that still apply; do not add the new one next to it, so users do not see two
+versions of one workflow. As with registering, change a deployment only when the user asks.
+
 Registering the workflow in BIOMERO is not part of this procedure; if the user asks for it
 separately, see `references/biomero-contract.md`, "Registering a workflow (optional)".
