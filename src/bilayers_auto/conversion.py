@@ -23,6 +23,8 @@ FORMAT_ALIASES = {
 }
 # biomero-converter output_format values
 CONVERTER_FORMATS = {TIFF: "ometiff", ZARR: "omezarr04"}
+# biomero-converter output format for each OME-Zarr (NGFF) version
+CONVERTER_ZARR_FORMATS = {"0.4": "omezarr04", "0.5": "omezarr05", "0.6": "omezarr06"}
 OUTPUT_POLICIES = ("auto", "zarr", "tiff", "keep")
 
 

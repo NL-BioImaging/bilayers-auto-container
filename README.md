@@ -43,14 +43,17 @@ to TIFF for it and its TIFF labels back to OME-Zarr.
    (`ro-crate-metadata.json`, the config, the run's values in `parameters.yaml`, the outputs; the input is
    referenced by its path relative to the crate, not copied). A `fame.json` or `seek.json` next to the input (the
    ISA record of the data, e.g. in FAME) is packaged in the crate as it is.
-6. **Optionally zips it**, stored without compression (`ZIP_OUTPUT=true`).
+6. **Writes label outputs** (`subtype: [label]`): only the label images, named with a label hint and
+   marked as NGFF labels (default), or, with the run's `output_labels_only` parameter off, each inside an
+   OME-Zarr copy of its input image (`labels/<name>`; `labels.py`).
+7. **Optionally zips it**, stored without compression (`ZIP_OUTPUT=true`).
 
 The defaults match the Slurm client: it zips `data/out` itself and imports every image found in it, so the
 output is not zipped and holds no copy of the input (`RO_CRATE_INPUT=copy` adds it).
 
 Overrides via environment: `CONVERT_INPUTS`, `TOOL_FORMATS` (comma-separated), `OUTPUT_FORMAT` (`auto|zarr|tiff|keep`),
 `OMEZARR_VERSION`, `RO_CRATE`, `RO_CRATE_INPUT` (`reference|copy`),
-`ZIP_OUTPUT`, `WORKDIR`.
+`ZIP_OUTPUT`, `OUTPUT_LABELS_ONLY` (`true|false`), `WORKDIR`.
 
 ## Running the image
 

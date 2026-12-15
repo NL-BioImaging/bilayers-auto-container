@@ -32,11 +32,21 @@ The run must write at least one file to the output folder.
 4. Converts output images only when required (`OUTPUT_FORMAT`: `auto` converts images
    in a format the output `format` does not list, to one it lists, OME-Zarr first; `zarr`/`tiff`
    force a format; `keep` never converts).
-5. FAIRification: `create_ro_crate` (fair-metadata-integration) writes the Workflow RO-Crate
+5. Label outputs (outputs with `subtype: [label]`, in a folder of their own): with
+   `output_labels_only` true (default) only the label images, each renamed to
+   `<name>_labels<suffix>` unless its name already has a label hint (`mask`, `label`, `segment`,
+   `instance`, `prediction`) and, for OME-Zarr, given NGFF `image-label` metadata; with false,
+   each label image is written into an OME-Zarr copy of the input image whose name it starts with,
+   as `<image>.zarr/labels/<label name>` (converted to that image's OME-Zarr version; a label image
+   with no single matching input, or with another shape, stays standalone). The copy is OME-Zarr
+   whatever `OUTPUT_FORMAT` says. Set by the spec's `output_labels_only` parameter (a reserved
+   name: never passed to the tool), whose run value or default then wins; only workflows without
+   it use `OUTPUT_LABELS_ONLY` (or `run(output_labels_only=...)`).
+6. FAIRification: `create_ro_crate` (fair-metadata-integration) writes the Workflow RO-Crate
    into the output folder: `ro-crate-metadata.json`, the config, the run's values
    (`parameters.yaml`, by the config's sections) and the outputs; the input is
    described in it (`RO_CRATE_INPUT=reference`, default) or copied (`copy`).
-6. With `ZIP_OUTPUT=true` (default `false`): replaces the contents of the output folder by
+7. With `ZIP_OUTPUT=true` (default `false`): replaces the contents of the output folder by
    `<algorithm_folder_name>.zip`, stored (no compression).
 
 The defaults (no zip, input referenced rather than copied) suit a caller that imports every
@@ -45,7 +55,7 @@ image it finds in the output folder; see [biomero-contract.md](biomero-contract.
 ## Settings
 
 Environment overrides: `CONVERT_INPUTS`, `TOOL_FORMATS`, `OUTPUT_FORMAT`, `OMEZARR_VERSION`,
-`RO_CRATE`, `RO_CRATE_INPUT`, `ZIP_OUTPUT`, `WORKDIR` (see `src/bilayers_auto/runner.py`).
+`RO_CRATE`, `RO_CRATE_INPUT`, `ZIP_OUTPUT`, `OUTPUT_LABELS_ONLY`, `WORKDIR` (see `src/bilayers_auto/runner.py`).
 
 ## Running it with Docker
 

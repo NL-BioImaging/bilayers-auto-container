@@ -31,11 +31,11 @@ def test_zarr_in_declared_tiff_out_with_ro_crate(spec, config_path, zarr_folder)
     argv = slurm_argv(config_path, data_path, threshold_method="otsu", min_diameter=1, max_diameter=50)
     assert run(argv, spec=spec) == 0
     out = data_path / "data" / "out"
-    assert [path.name for path in find_images(out)] == ["blobs_output.tiff"]
+    assert [path.name for path in find_images(out)] == ["blobs_output_labels.tiff"]
     crate = json.loads((out / "ro-crate-metadata.json").read_text())
     ids = {entity["@id"].rstrip("/") for entity in crate["@graph"]}
-    assert {config_path.name, "blobs_output.tiff", "#in", "fame.json"} <= ids
-    for entity_id in (config_path.name, "blobs_output.tiff"):
+    assert {config_path.name, "blobs_output_labels.tiff", "#in", "fame.json"} <= ids
+    for entity_id in (config_path.name, "blobs_output_labels.tiff"):
         assert (out / entity_id).exists(), f"{entity_id} not in the crate"
     entities = {entity["@id"]: entity for entity in crate["@graph"]}
     assert entities["parameters.yaml"]["about"] == {"@id": "#run"}
@@ -83,7 +83,7 @@ def test_output_zipped_without_compression(spec, config_path, zarr_folder):
     with zipfile.ZipFile(out / "classical_segmentation.zip") as archive:
         names = archive.namelist()
         assert "ro-crate-metadata.json" in names
-        assert "blobs_output.tiff" in names
+        assert "blobs_output_labels.tiff" in names
         assert {info.compress_type for info in archive.infolist()} == {zipfile.ZIP_STORED}
 
 
@@ -94,7 +94,7 @@ def test_tiff_in_tiff_out(spec, config_path, tmp_path, tiff_folder):
     argv = slurm_argv(config_path, data_path, min_diameter=1, max_diameter=50)
     assert run(argv, spec=spec, ro_crate=False) == 0
     out = data_path / "data" / "out"
-    labels = tifffile.imread(out / "blobs_output.tiff")
+    labels = tifffile.imread(out / "blobs_output_labels.tiff")
     assert labels.max() == 2
 
 
@@ -105,7 +105,7 @@ def test_output_format_override(spec, config_path, tmp_path, tiff_folder, monkey
     monkeypatch.setenv("OUTPUT_FORMAT", "zarr")
     argv = slurm_argv(config_path, data_path, min_diameter=1, max_diameter=50)
     assert run(argv, spec=spec, ro_crate=False) == 0
-    assert [path.name for path in find_images(data_path / "data" / "out")] == ["blobs_output.ome.zarr"]
+    assert [path.name for path in find_images(data_path / "data" / "out")] == ["blobs_output_labels.ome.zarr"]
 
 
 def test_tool_failure_returns_nonzero(spec, config_path, tmp_path):
@@ -183,6 +183,6 @@ def test_output_converted_only_when_the_workflow_requires_it(config_path, python
         output["format"] = ["zarr"]
     out = tmp_path / "out"
     assert run(["--folder", str(tiff_folder), "--save_dir", str(out)], spec=spec, ro_crate=False) == 0
-    assert [path.name for path in find_images(out)] == ["blobs_output.ome.zarr"]  # TIFF in, OME-Zarr out
+    assert [path.name for path in find_images(out)] == ["blobs_output_labels.ome.zarr"]  # TIFF in, OME-Zarr out
     assert allowed_outputs("auto", {"zarr", "tiff"}, "zarr") == {"zarr", "tiff"}
     assert allowed_outputs("zarr", {"tiff"}, "zarr") == {"zarr"}

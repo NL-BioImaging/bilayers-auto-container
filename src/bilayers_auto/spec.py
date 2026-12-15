@@ -25,6 +25,7 @@ from typing import Any, Mapping, Sequence
 import yaml
 
 from ._vendor.bilayers.cli_generator import generate_cli_command
+from .labels import RESERVED_PARAMS
 from ._vendor.bilayers.parse import build_cli_sequence, load_config, parse_config
 
 # The types bilayers' cli_generator treats as folders (passes folder_name for)
@@ -300,6 +301,8 @@ class BilayersSpec:
         config = copy.deepcopy(self.parsed)
         if cli_command is not None:
             config["exec_function"]["cli_command"] = cli_command if isinstance(cli_command, str) else shlex.join(cli_command)
+        for name in RESERVED_PARAMS:  # handled by bilayers_auto, not passed to the tool
+            config["parameters"].pop(name, None)
         for name, item in config["parameters"].items():
             item["default"] = _quoted(values.params.get(name))
         for name, item in config["inputs"].items():

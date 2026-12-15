@@ -25,6 +25,9 @@ only replaces "run the tool". Do not reimplement or skip any of them in `wrapper
 3. Run the tool (the sub-package / wrapped container) into a staging folder.
 4. Convert the tool's output images only when they are not in a `format` the workflow's outputs
    list (biomero-converter); no conversion back just because OME-Zarr came in.
+   Then label outputs (`subtype: [label]`) are written as the `output_labels_only` parameter says:
+   only the label images (default), named with a label hint and marked as NGFF labels, or each
+   inside an OME-Zarr copy of its input image (`labels/<name>`).
 5. FAIRification: fair-metadata-integration's `create_ro_crate` makes the output folder a
    Workflow RO-Crate: `ro-crate-metadata.json`, `config.yaml` as the workflow (mainEntity,
    language Bilayers), the run's values in `parameters.yaml` (each under its entry's
@@ -224,6 +227,29 @@ Draft it from the source (see source types), then go through every field:
   `tool_formats`), outputs when the tool writes a format the output `format` does not list (to
   one it lists, OME-Zarr first). Declare what the tool writes unless the import needs another format
   (TIFF and OME-Zarr are imported alike); OME-Zarr input alone is no reason to convert back.
+- Label outputs (segmentation masks, any image of object ids): `subtype: [label]`, in an output
+  folder of their own (no other image output writing to it). `bilayers_auto` then names each one
+  with a label hint (`<image>_labels.ome.zarr`, unless the tool's name already says `mask`,
+  `label`, ...) and adds NGFF `image-label` metadata, so the Slurm client's import pairs it with its
+  source image (`references/biomero-contract.md`). Also add the reserved `output_labels_only`
+  parameter, which users set per run and which is not passed to the tool:
+
+  ```yaml
+  - name: output_labels_only
+    type: checkbox
+    label: Output labels only
+    description: Write only the label images (on), or write each into an OME-Zarr copy of its input
+      image, as NGFF labels (off; the image is copied into the output, so import only the labels).
+    default: true
+    append_value: false
+    cli_tag: --output_labels_only
+    cli_order: <after the tool's parameters>
+    section_id: output
+    mode: advanced
+    optional: false
+  ```
+
+  Not for outputs that are not label images (intensities, probabilities, tables).
 - `parameters`: every user-facing tool option, with bilayers types only (`integer`, `float`,
   `checkbox`, `dropdown`, `radio`, `textbox`; never `string`), real defaults, `options` for
   choices, clear `label`/`description` (shown to users). `cli_tag`s must be the tool's flags
