@@ -90,7 +90,6 @@ def test_tab_separated_txt_tables_compared_within_tolerance(tmp_path):
     assert not compare_outputs(out, expected)[0].ok
 
 
-
 @pytest.mark.parametrize("text", ["value 1.0\nvalue 2.0\n", "a\tb\n1.0\n2\t3.0\n"])
 def test_other_txt_files_compared_byte_for_byte(tmp_path, text):
     """Without tabs, or with uneven tab counts, a .txt is not a table: a number off by 1e-6 fails."""
