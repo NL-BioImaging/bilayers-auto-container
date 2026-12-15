@@ -9,8 +9,9 @@ are written:
   get NGFF ``image-label`` metadata.
 * ``False``: each label image is written into an OME-Zarr copy of the input image it belongs to,
   as ``<image>.ome.zarr/labels/<label name>`` (NGFF labels), so the labels travel with the image.
-  A label image that cannot be matched to an input image, or whose shape differs from it, stays a
-  standalone label image.
+  The copy is OME-Zarr whatever ``OUTPUT_FORMAT`` says. A label image that cannot be matched to
+  one input image, or whose shape differs from it, stays a standalone label image (which an import
+  set to take only the labels inside images skips).
 """
 from __future__ import annotations
 
@@ -31,7 +32,6 @@ RESERVED_PARAMS = (OUTPUT_LABELS_ONLY,)
 # Name hints the Slurm client's import uses to tell label images from other results
 # (biomero-scripts SLURM_Import_Results, ROI_LABEL_NAME_HINTS)
 LABEL_NAME_HINTS = ("mask", "label", "segment", "instance", "prediction")
-CONVERTER_ZARR_FORMATS = {"0.4": "omezarr04", "0.5": "omezarr05", "0.6": "omezarr06"}
 
 
 def is_label_output(item: dict) -> bool:
@@ -147,22 +147,24 @@ def _standalone(label: Path, source: Path | None) -> Path:
     return label
 
 
-def _image_copy(source: Path, folder: Path, zarr_format: str | None) -> Path:
-    """The OME-Zarr copy of an input image in the output folder (made on first use)."""
+def _image_copy(source: Path, staging: Path, zarr_format: str | None) -> Path | None:
+    """An OME-Zarr copy of an input image, made in ``staging`` (not the output folder, where a label
+    image may have the input's name); None when the source holds more than one image."""
     if conversion.image_format(source) == conversion.ZARR:
-        dest = folder / source.name
-        if not dest.exists():
-            shutil.copytree(source, dest)
+        dest = staging / source.name
+        shutil.copytree(source, dest)
         return dest
-    dest = folder / f"{conversion.image_stem(source)}.ome.zarr"
-    if not dest.exists():
-        conversion.convert(source, folder, conversion.ZARR, zarr_format)
-    return dest
+    written = conversion.convert(source, staging / conversion.image_stem(source), conversion.ZARR, zarr_format)
+    if len(written) != 1:
+        for path in written:
+            shutil.rmtree(path, ignore_errors=True)
+        return None
+    return written[0]
 
 
 def _into_image(label: Path, image: Path) -> bool:
     """Move a label image into ``image/labels/<name>``; False (label left as is) when it does not fit."""
-    fmt = CONVERTER_ZARR_FORMATS.get(ngff_version(image), "omezarr04")
+    fmt = conversion.CONVERTER_ZARR_FORMATS.get(ngff_version(image), "omezarr04")
     with tempfile.TemporaryDirectory(prefix=".label-", dir=label.parent) as tmp:
         store = label
         if conversion.image_format(label) != conversion.ZARR or ngff_version(label) != ngff_version(image):
@@ -173,7 +175,8 @@ def _into_image(label: Path, image: Path) -> bool:
         channels = label_axes.pop("c", 1)
         label_axes = {axis: size for axis, size in label_axes.items() if size != 1}
         if channels != 1 or label_axes != image_axes:
-            logger.warning("Label image %s (%s) does not fit image %s (%s): kept as a standalone label image",
+            logger.warning("Label image %s (%s) does not fit image %s (%s): kept as a standalone label image "
+                           "(an import of only the labels inside images skips it)",
                            label.name, label_axes, image.name, image_axes)
             return False
         name = conversion.image_stem(label)
@@ -185,7 +188,7 @@ def _into_image(label: Path, image: Path) -> bool:
         mark_label_image(dest, source="../../")
     if label.exists():
         shutil.rmtree(label) if label.is_dir() else label.unlink()
-    logger.info("Label image %s -> %s", label.name, dest.relative_to(image.parent))
+    logger.info("Label image %s -> %s/labels/%s", label.name, image.name, name)
     return True
 
 
@@ -200,19 +203,32 @@ def finalize_labels(folder: Path, sources: Iterable[Path], labels_only: bool = T
     labels = conversion.find_images(folder)
     if labels_only:
         return [_standalone(label, _source_image(label, sources)) for label in labels]
-    written = []
-    for label in labels:
-        source = _source_image(label, sources)
-        if source is None:
-            logger.warning("No input image found for label image %s: kept as a standalone label image", label.name)
-            written.append(_standalone(label, None))
-            continue
-        image = _image_copy(source, folder, zarr_format)
-        if not _into_image(label, image):
-            written.append(_standalone(label, source))
-        if image not in written:
-            written.append(image)
-    return written
+    standalone, copies = [], {}
+    staging = Path(tempfile.mkdtemp(prefix=".images-", dir=folder))
+    try:
+        for label in labels:
+            source = _source_image(label, sources)
+            if source is not None and source not in copies:
+                copies[source] = _image_copy(source, staging, zarr_format)
+            image = copies.get(source)
+            if image is None:
+                logger.warning("No single input image found for label image %s: kept as a standalone label image "
+                               "(an import of only the labels inside images skips it)", label.name)
+            if image is None or not _into_image(label, image):
+                standalone.append((label, source))
+        # the label images left are standalone; rename them first, they may have an input image's name
+        written = [_standalone(label, source) for label, source in standalone]
+        for image in copies.values():
+            if image is None:
+                continue
+            dest = folder / image.name
+            if dest.exists():
+                raise FileExistsError(f"{dest} already exists: cannot write the image copy with its labels")
+            shutil.move(str(image), str(dest))
+            written.append(dest)
+        return written
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
 
 
 __all__ = ["OUTPUT_LABELS_ONLY", "RESERVED_PARAMS", "LABEL_NAME_HINTS", "is_label_output", "finalize_labels",

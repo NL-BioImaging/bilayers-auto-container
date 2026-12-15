@@ -38,9 +38,10 @@ The run must write at least one file to the output folder.
    `instance`, `prediction`) and, for OME-Zarr, given NGFF `image-label` metadata; with false,
    each label image is written into an OME-Zarr copy of the input image whose name it starts with,
    as `<image>.zarr/labels/<label name>` (converted to that image's OME-Zarr version; a label image
-   with no matching input, or with another shape, stays standalone). Set by the spec's
-   `output_labels_only` parameter (a reserved name: never passed to the tool), else
-   `OUTPUT_LABELS_ONLY`.
+   with no single matching input, or with another shape, stays standalone). The copy is OME-Zarr
+   whatever `OUTPUT_FORMAT` says. Set by the spec's `output_labels_only` parameter (a reserved
+   name: never passed to the tool), whose run value or default then wins; only workflows without
+   it use `OUTPUT_LABELS_ONLY` (or `run(output_labels_only=...)`).
 6. FAIRification: `create_ro_crate` (fair-metadata-integration) writes the Workflow RO-Crate
    into the output folder: `ro-crate-metadata.json`, the config, the run's values
    (`parameters.yaml`, by the config's sections) and the outputs; the input is

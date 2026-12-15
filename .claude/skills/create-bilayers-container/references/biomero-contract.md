@@ -54,7 +54,9 @@ Label images (from outputs with `subtype: [label]`, see
   `instance`, `prediction` in the name beyond the source's), which the container's naming gives;
 - labels inside an image copy (`output_labels_only` false) are found as `*.zarr/labels/*` with
   `Import_Label_Zarrs`; `Import_Only_Labels` then skips the copied image, which would otherwise be
-  imported again.
+  imported again. It skips every other image of the results too, so a label image the container
+  had to keep standalone (no single matching input, or another shape; it logs a warning) is then
+  not imported.
 
 It has no RO-Crate handling, and images inside a nested zip are not imported. Hence the
 container's defaults: no zip, and no input copy in `data/out` (it would be imported again).

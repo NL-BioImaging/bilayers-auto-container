@@ -25,6 +25,7 @@ The defaults leave the output unzipped and without a copy of the input: the Slur
 from __future__ import annotations
 
 import copy
+import dataclasses
 import logging
 import os
 import shlex
@@ -57,15 +58,12 @@ class RunContext:
 
     @property
     def params(self) -> dict:
-        """The tool's parameter values: without the parameters bilayers_auto handles itself."""
-        return {name: value for name, value in self.values.params.items() if name not in labels.RESERVED_PARAMS}
+        return self.values.params
 
     def tool_values(self) -> RunValues:
         """The values with input/output folders replaced by the folders the tool should use."""
         values = copy.deepcopy(self.values)
         replaced = {Path(self.values.outputs[name]): path for name, path in self.outputs.items() if self.values.outputs.get(name)}
-        for name in labels.RESERVED_PARAMS:
-            values.params.pop(name, None)
         values.inputs.update(self.inputs)
         values.outputs.update(self.outputs)
         for name in self.spec.output_dir_params():
@@ -143,7 +141,8 @@ def run(argv: Sequence[str] | None = None, *, spec: str | Path | BilayersSpec, t
             "zip_output": to_bool(_setting("zip_output", zip_output, False)),
             "output_labels_only": to_bool(_setting("output_labels_only", output_labels_only, True)),
         }
-        # the spec's output_labels_only parameter (the run's value) overrides the setting
+        # a spec that declares output_labels_only sets it per run: the run's value (or the
+        # parameter's default) overrides OUTPUT_LABELS_ONLY and run(output_labels_only=...)
         if values.params.get(labels.OUTPUT_LABELS_ONLY) is not None:
             settings["output_labels_only"] = to_bool(values.params[labels.OUTPUT_LABELS_ONLY])
         if settings["ro_crate_input"] not in ("reference", "copy"):
@@ -196,9 +195,14 @@ def _run(spec, values, tool, final_outputs, work, settings) -> None:
     for folder in staging.values():
         folder.mkdir(parents=True, exist_ok=True)
 
+    # the tool gets the values without the parameters bilayers_auto handles itself (output_labels_only);
+    # what it sets in ctx.params is kept for the RO-Crate
+    tool_params = {name: value for name, value in values.params.items() if name not in labels.RESERVED_PARAMS}
     start_time = datetime.now(timezone.utc)
-    tool(RunContext(spec=spec, values=values, inputs=tool_inputs, outputs=tool_outputs, workdir=work))
+    tool(RunContext(spec=spec, values=dataclasses.replace(values, params=tool_params), inputs=tool_inputs,
+                    outputs=tool_outputs, workdir=work))
     end_time = datetime.now(timezone.utc)
+    values.params.update(tool_params)
 
     if target and in_place:
         for final in dict.fromkeys(final for name, final in final_outputs.items()
@@ -211,19 +215,19 @@ def _run(spec, values, tool, final_outputs, work, settings) -> None:
                      and spec.inputs[name].get("type") == "image"
                      for image in conversion.find_images(Path(values.inputs[name]))]
 
-    def finalize_labels(final: Path, results: Path) -> None:
+    def write_labels(final: Path, results: Path) -> None:
         if final in label_folders and results.is_dir():
             labels.finalize_labels(results, source_images, settings["output_labels_only"], settings["zarr_format"])
 
     for final in label_folders:
         if final not in staging:
-            finalize_labels(final, final)
+            write_labels(final, final)
     for final, folder in staging.items():
         results = folder
         if target:
             results = work / "results" / folder.name if fair else final
             conversion.finalize_output(folder, results, target, settings["zarr_format"], allowed)
-        finalize_labels(final, results)
+        write_labels(final, results)
         if fair:
             from .fair import run_name, run_parameters, software_of, write_ro_crate
 
@@ -237,6 +241,7 @@ def _run(spec, values, tool, final_outputs, work, settings) -> None:
 
         for final in dict.fromkeys(final_outputs.values()):
             zip_folder(final, spec.parsed.get("algorithm_folder_name") or "output")
+
 
 def _label_folders(spec, final_outputs) -> set[Path]:
     """Output folders that hold label images only: those of outputs with ``subtype: label`` that
