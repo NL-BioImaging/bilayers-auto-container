@@ -19,7 +19,7 @@ import argparse
 import copy
 import shlex
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePath
 from typing import Any, Mapping, Sequence
 
 import yaml
@@ -329,5 +329,6 @@ def _quoted(value: Any) -> Any:
         return value
     if isinstance(value, list):
         value = ",".join(str(entry) for entry in value)
-    value = str(value)
+    # forward slashes: the same on Linux (the container), and a Windows host prints /data/in, not \data\in
+    value = value.as_posix() if isinstance(value, PurePath) else str(value)
     return shlex.quote(value) if value else value

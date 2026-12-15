@@ -139,8 +139,10 @@ def _match_image_scale(image: Path, label: Path) -> None:
 
 
 # what biomero-converter writes into every store it makes besides the image: its own RO-Crate,
-# which the output's crate does not describe inside an image's labels/
-CONVERTER_EXTRAS = ("ro-crate-metadata.json", "ro-crate-preview.html", "ro-crate-preview_files")
+# which the output's crate does not describe inside an image's labels/, and the OME-XML and
+# acquisition metadata of the file it converted (the tool's label TIFF), which NGFF labels do not use
+CONVERTER_EXTRAS = ("ro-crate-metadata.json", "ro-crate-preview.html", "ro-crate-preview_files",
+                    "OME", "acquisition-metadata.yaml")
 
 
 def _add_to_labels_group(image: Path, name: str) -> None:

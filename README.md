@@ -107,7 +107,7 @@ Comparison: each expected file must match an output with the same name (ignoring
 format) or whose name starts with it (`a.tif` ~ `a_labels.ome.zarr`). Label images (integer images
 whose objects are flat: neighbouring foreground pixels share their value) must overlap
 (foreground Dice >= `--min-dice`, default 0.9) and have the same object count (label values may
-differ; a binary mask is compared by overlap only); other images and CSV/TSV numbers must agree
+differ; a binary mask is compared by overlap only); other images and CSV/TSV (and tab-separated `.txt`) numbers must agree
 within `--rtol` (default 1e-3); other files must be identical. RO-Crate metadata is not compared.
 
 ## Development

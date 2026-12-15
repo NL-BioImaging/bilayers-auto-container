@@ -13,7 +13,7 @@ passes as long as it is within them.
   labels, the object counts must agree within ``count_rtol`` (relative; label values may differ).
 - Other images, also PNG/JPEG (or ``mode="intensities"``): values must agree within ``rtol``
   (relative to the expected value range).
-- CSV/TSV tables: same shape, text cells equal, numbers within ``rtol``.
+- CSV/TSV tables (also tab-separated ``.txt``): same shape, text cells equal, numbers within ``rtol``.
 - Other files: identical content. Metadata the run generates (RO-Crate) is not compared.
 """
 from __future__ import annotations
@@ -100,13 +100,31 @@ def compare_images(actual, expected, min_dice: float = 0.9, rtol: float = 1e-3, 
     return error <= rtol, f"intensities: max relative error {error:.2g} (max {rtol})"
 
 
-def _cells(path: Path) -> list[list[str]]:
+def table_delimiter(path: Path) -> str | None:
+    """``,`` for CSV, tab for TSV and for a ``.txt`` file whose non-empty lines all have the same
+    number (>= 1) of tabs (e.g. CellProfiler's exported tables, also with only the header); None for
+    any other file. A log with tab-separated columns would also count as a table."""
+    suffix = path.suffix.lower()
+    if suffix in (".csv", ".tsv"):
+        return "," if suffix == ".csv" else "\t"
+    if suffix != ".txt":
+        return None
+    try:
+        lines = [line for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    except (UnicodeDecodeError, OSError):
+        return None
+    tabs = {line.count("\t") for line in lines}
+    return "\t" if len(tabs) == 1 and tabs != {0} else None
+
+
+def _cells(path: Path, delimiter: str | None = None) -> list[list[str]]:
     with path.open(newline="", encoding="utf-8") as handle:
-        return list(csv.reader(handle, delimiter="\t" if path.suffix.lower() == ".tsv" else ","))
+        return list(csv.reader(handle, delimiter=delimiter or table_delimiter(path) or ","))
 
 
 def compare_tables(actual: Path, expected: Path, rtol: float = 1e-3) -> tuple[bool, str]:
-    rows_actual, rows_expected = _cells(actual), _cells(expected)
+    delimiter = table_delimiter(expected)
+    rows_actual, rows_expected = _cells(actual, delimiter), _cells(expected, delimiter)
     if [len(row) for row in rows_actual] != [len(row) for row in rows_expected]:
         return False, f"table shape differs ({len(rows_actual)} rows, expected {len(rows_expected)})"
     for r, (row_actual, row_expected) in enumerate(zip(rows_actual, rows_expected)):
@@ -182,7 +200,7 @@ def _compare(actual: Path, expected: Path, min_dice: float, rtol: float, mode: s
         if mode == "auto" and expected_image.ndim == 3:
             mode = "intensities"  # colour (channels last): grey pixels have equal R, G, B, which looks like labels
         return compare_images(actual_image, expected_image, min_dice, rtol, mode, count_rtol)
-    if expected.suffix.lower() in (".csv", ".tsv"):
+    if table_delimiter(expected):
         return compare_tables(actual, expected, rtol)
     if expected.suffix.lower() == ".json":
         ok = json.loads(actual.read_text(encoding="utf-8")) == json.loads(expected.read_text(encoding="utf-8"))

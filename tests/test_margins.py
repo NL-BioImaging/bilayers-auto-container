@@ -76,3 +76,59 @@ def test_colour_png_on_white_is_compared_by_intensities(tmp_path):
     assert not result.ok and "intensities" in result.detail
     Image.fromarray(chart(False)).save(out / "chart.png")
     assert compare_outputs(out, expected)[0].ok
+
+
+def test_tab_separated_txt_tables_compared_within_tolerance(tmp_path):
+    """CellProfiler exports tables as tab-separated .txt: compared as tables, not byte for byte."""
+    out, expected = tmp_path / "out", tmp_path / "expected"
+    out.mkdir(), expected.mkdir()
+    (expected / "Nuclei.txt").write_text("ImageNumber\tArea\n1\t100.0\n2\t200.0\n")
+    (out / "Nuclei.txt").write_text("ImageNumber\tArea\n1\t100.00001\n2\t200.0\n")
+    result = compare_outputs(out, expected)[0]
+    assert result.ok and "table" in result.detail
+    (out / "Nuclei.txt").write_text("ImageNumber\tArea\n1\t150.0\n2\t200.0\n")
+    assert not compare_outputs(out, expected)[0].ok
+
+
+@pytest.mark.parametrize("text", ["value 1.0\nvalue 2.0\n", "a\tb\n1.0\n2\t3.0\n"])
+def test_other_txt_files_compared_byte_for_byte(tmp_path, text):
+    """Without tabs, or with uneven tab counts, a .txt is not a table: a number off by 1e-6 fails."""
+    from bilayers_auto.compare import table_delimiter
+
+    out, expected = tmp_path / "out", tmp_path / "expected"
+    out.mkdir(), expected.mkdir()
+    (expected / "notes.txt").write_text(text)
+    (out / "notes.txt").write_text(text.replace("1.0", "1.000001"))
+    assert table_delimiter(expected / "notes.txt") is None
+    result = compare_outputs(out, expected)[0]
+    assert not result.ok and result.detail == "content differs"
+
+
+def test_header_only_txt_is_a_table(tmp_path):
+    """CellProfiler writes only the header when there are no objects."""
+    from bilayers_auto.compare import table_delimiter
+
+    path = tmp_path / "Nuclei.txt"
+    path.write_text("ImageNumber\tArea\n\n")
+    assert table_delimiter(path) == "\t"
+
+
+def test_folder_values_quoted_with_forward_slashes():
+    """Fails on any OS without as_posix: a Windows path prints as the container's /data/... form."""
+    from pathlib import PureWindowsPath
+
+    from bilayers_auto.spec import _quoted
+
+    assert _quoted(PureWindowsPath(r"\data\my in")) == "'/data/my in'"
+
+
+def test_command_prints_forward_slashes(config_path, capsys):
+    """bilayers-auto command on Windows prints the container's /data/in, not \\data\\in."""
+    from bilayers_auto.cli import main
+    from bilayers_auto.spec import BilayersSpec
+
+    spec = BilayersSpec(config_path)
+    tag = next(item["cli_tag"] for item in spec.parsed["inputs"].values() if item.get("cli_tag"))
+    assert main(["command", str(config_path), "--", f"{tag}=/data/in"]) == 0
+    printed = capsys.readouterr().out
+    assert "/data/in" in printed and "\\data" not in printed
