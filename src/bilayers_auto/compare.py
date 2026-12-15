@@ -101,8 +101,9 @@ def compare_images(actual, expected, min_dice: float = 0.9, rtol: float = 1e-3, 
 
 
 def table_delimiter(path: Path) -> str | None:
-    """``,`` for CSV, tab for TSV and for a ``.txt`` file whose lines all have the same number (>= 1)
-    of tabs (e.g. CellProfiler's exported tables); None for any other file."""
+    """``,`` for CSV, tab for TSV and for a ``.txt`` file whose non-empty lines all have the same
+    number (>= 1) of tabs (e.g. CellProfiler's exported tables, also with only the header); None for
+    any other file. A log with tab-separated columns would also count as a table."""
     suffix = path.suffix.lower()
     if suffix in (".csv", ".tsv"):
         return "," if suffix == ".csv" else "\t"
@@ -113,7 +114,7 @@ def table_delimiter(path: Path) -> str | None:
     except (UnicodeDecodeError, OSError):
         return None
     tabs = {line.count("\t") for line in lines}
-    return "\t" if len(lines) > 1 and len(tabs) == 1 and tabs != {0} else None
+    return "\t" if len(tabs) == 1 and tabs != {0} else None
 
 
 def _cells(path: Path, delimiter: str | None = None) -> list[list[str]]:

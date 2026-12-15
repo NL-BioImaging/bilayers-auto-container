@@ -257,9 +257,9 @@ def test_label_in_copy_gets_the_image_pixel_size(spec, config_path, zarr_folder)
     assert translation(0)["y"] == 100.0 and translation(0)["x"] == 200.0  # added: the label had none
     if len(label_ms["datasets"]) > 1:  # each level keeps its own offset (half the pixel-size growth)
         assert translation(1)["x"] == pytest.approx(200.25)
-    from bilayers_auto.labels import CONVERTER_EXTRAS
-
-    assert not [extra for extra in CONVERTER_EXTRAS if (label / extra).exists()]
+    extras = ("ro-crate-metadata.json", "ro-crate-preview.html", "ro-crate-preview_files", "OME",
+              "acquisition-metadata.yaml")  # what biomero-converter writes besides the image
+    assert not [extra for extra in extras if (label / extra).exists()]
 
 
 def test_renamed_label_matches_its_input():

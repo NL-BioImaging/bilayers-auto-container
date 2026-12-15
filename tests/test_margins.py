@@ -88,9 +88,39 @@ def test_tab_separated_txt_tables_compared_within_tolerance(tmp_path):
     assert result.ok and "table" in result.detail
     (out / "Nuclei.txt").write_text("ImageNumber\tArea\n1\t150.0\n2\t200.0\n")
     assert not compare_outputs(out, expected)[0].ok
-    (expected / "notes.txt").write_text("free text\n")  # no tabs: still compared byte for byte
-    (out / "notes.txt").write_text("free text\n")
-    assert all(result.ok for result in compare_outputs(out, expected) if result.expected.name == "notes.txt")
+
+
+
+@pytest.mark.parametrize("text", ["value 1.0\nvalue 2.0\n", "a\tb\n1.0\n2\t3.0\n"])
+def test_other_txt_files_compared_byte_for_byte(tmp_path, text):
+    """Without tabs, or with uneven tab counts, a .txt is not a table: a number off by 1e-6 fails."""
+    from bilayers_auto.compare import table_delimiter
+
+    out, expected = tmp_path / "out", tmp_path / "expected"
+    out.mkdir(), expected.mkdir()
+    (expected / "notes.txt").write_text(text)
+    (out / "notes.txt").write_text(text.replace("1.0", "1.000001"))
+    assert table_delimiter(expected / "notes.txt") is None
+    result = compare_outputs(out, expected)[0]
+    assert not result.ok and result.detail == "content differs"
+
+
+def test_header_only_txt_is_a_table(tmp_path):
+    """CellProfiler writes only the header when there are no objects."""
+    from bilayers_auto.compare import table_delimiter
+
+    path = tmp_path / "Nuclei.txt"
+    path.write_text("ImageNumber\tArea\n\n")
+    assert table_delimiter(path) == "\t"
+
+
+def test_folder_values_quoted_with_forward_slashes():
+    """Fails on any OS without as_posix: a Windows path prints as the container's /data/... form."""
+    from pathlib import PureWindowsPath
+
+    from bilayers_auto.spec import _quoted
+
+    assert _quoted(PureWindowsPath(r"\data\my in")) == "'/data/my in'"
 
 
 def test_command_prints_forward_slashes(config_path, capsys):
