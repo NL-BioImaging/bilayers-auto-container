@@ -61,6 +61,14 @@ Label images (from outputs with `subtype: [label]`, see
 It has no RO-Crate handling, and images inside a nested zip are not imported. Hence the
 container's defaults: no zip, and no input copy in `data/out` (it would be imported again).
 
+## README banner
+
+Every generated workflow's README carries the standalone BIOMERO 2.0 banner directly under its
+title, above the generated-with notice: the workflow runs on its own (its **Run it yourself**
+section) and can also run in BIOMERO. Use the standalone banner, not the stack banner, and copy
+it exactly from the template's README; both texts and the rule are in the NL-BIOMERO
+[contributing guide](https://github.com/NL-BioImaging/NL-BIOMERO/blob/master/CONTRIBUTING.md#documentation).
+
 ## Registering a workflow (optional)
 
 Adding a workflow to BIOMERO is optional and not part of creating the container; do it only
