@@ -146,7 +146,10 @@ commit unless asked). It gets:
 - `.gitignore`, `.dockerignore` (with at least `.git`, `.github`, `.claude`, `notebooks` and `tests`), and a
   `README.md` describing the workflow, its parameters, outputs, how to run it and how to release
   it (the Release workflow). The README has a **Run it yourself** section (see below).
-  Directly under its title, a generated-with notice, e.g.:
+  Directly under its title, the standalone BIOMERO 2.0 banner, copied exactly from this
+  template's README (the text and rule are in the NL-BIOMERO
+  [contributing guide](https://github.com/NL-BioImaging/NL-BIOMERO/blob/master/CONTRIBUTING.md#documentation)),
+  so readers find the infrastructure the workflow runs in. Below it, a generated-with notice, e.g.:
 
   > This bilayers workflow container was generated with AI assistance (<assistant>, using the
   > `create-bilayers-container` skill) using
