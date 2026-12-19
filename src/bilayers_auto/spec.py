@@ -8,8 +8,10 @@ What is added here is resolving the values of one run, from:
   folder inputs/outputs set to ``data/in``/``data/out``), as bilayers' interfaces
   pass them (``--tag value`` / bare checkbox flags), or BIAFLOWS-style
   (``--infolder --outfolder --gtfolder --local -nmc --<name> value``);
-* an optional parameters YAML file (``--params params.yaml``) of ``{name: value}``;
-* the defaults in the spec.
+* an optional parameters file (``--params``): YAML of ``{name or cli_tag: value}``, or the values of an
+  earlier run, to run it again: its ``parameters.yaml`` (nested by section_id) or its output folder;
+* the defaults in the spec;
+* for ``secret`` parameters, only the environment: ``<NAME>`` in upper case, which the tool reads itself.
 
 Precedence: spec defaults < parameters file < command-line arguments.
 """
@@ -17,6 +19,8 @@ from __future__ import annotations
 
 import argparse
 import copy
+import logging
+import os
 import shlex
 from dataclasses import dataclass, field
 from pathlib import Path, PurePath
@@ -28,6 +32,8 @@ from ._vendor.bilayers.cli_generator import generate_cli_command
 from .labels import RESERVED_PARAMS
 from ._vendor.bilayers.parse import build_cli_sequence, load_config, parse_config
 
+logger = logging.getLogger("bilayers_auto")
+
 # The types bilayers' cli_generator treats as folders (passes folder_name for)
 FOLDER_TYPES = {"image", "measurement", "file", "executable", "array"}
 BOOLEAN_TYPES = {"checkbox", "boolean"}
@@ -37,6 +43,8 @@ FALSE_STRINGS = {"false", "0", "no", "n", "off", ""}
 BIAFLOWS_FOLDER_FLAGS = {"--infolder": "inputs", "--outfolder": "outputs", "--gtfolder": None}
 BIAFLOWS_SWITCHES = ("--local", "-nmc")
 PARAMS_FILE_FLAGS = ("--params", "--bilayers-params")
+# Parameters given only in the environment, never on the command line or in a file
+SECRET_TYPE = "secret"
 
 
 class SpecError(ValueError):
@@ -45,6 +53,11 @@ class SpecError(ValueError):
 
 def has_cli_tag(item: Mapping[str, Any]) -> bool:
     return item.get("cli_tag") not in (None, "None")
+
+
+def secret_variable(name: str) -> str:
+    """The environment variable a secret parameter is given in, as bilayers names it."""
+    return name.upper().replace(" ", "_")
 
 
 def to_bool(value: Any) -> bool:
@@ -97,7 +110,7 @@ class BilayersSpec:
         self.path = Path(config_path)
         try:
             self.parsed = parse_config(self.path)
-        except (KeyError, TypeError, AttributeError) as error:
+        except (KeyError, TypeError, AttributeError, ValueError) as error:
             raise SpecError(f"Not a valid bilayers config: {self.path} ({error!r})") from error
 
     @property
@@ -111,6 +124,15 @@ class BilayersSpec:
     @property
     def parameters(self) -> dict[str, dict]:
         return self.parsed["parameters"]
+
+    @property
+    def config(self) -> dict[str, Any]:
+        """The config as its file has it (entries in lists), as fair-metadata-integration reads configs."""
+        return load_config(self.path)
+
+    def secrets(self) -> list[str]:
+        """The ``secret`` parameters, given only in the environment."""
+        return [name for name, item in self.parameters.items() if item.get("type") == SECRET_TYPE]
 
     @property
     def hidden_args(self) -> dict[str, dict]:
@@ -177,7 +199,7 @@ class BilayersSpec:
 
         sections = (("inputs", self.inputs), ("outputs", self.outputs), ("parameters", self.parameters))
         for section, items in sections:
-            for name, item in items.items():
+            for name, item in ((name, item) for name, item in items.items() if item.get("type") != SECRET_TYPE):
                 dest = f"{section}:{name}"
                 help_text = item.get("label") or item.get("description")
                 is_flag = item.get("type") in BOOLEAN_TYPES
@@ -208,30 +230,55 @@ class BilayersSpec:
         return self.resolve(self.read_params_file(params_file) if params_file else {}, cli_values)
 
     def read_params_file(self, path: str | Path) -> dict[str, dict[str, Any]]:
-        """Read ``{name or cli_tag: value}`` from YAML, sorted into spec sections."""
-        with open(path, encoding="utf-8") as file:
-            data = yaml.safe_load(file) or {}
-        if not isinstance(data, dict):
-            raise SpecError(f"Parameters file must contain a mapping: {path}")
+        """Read parameter values, sorted into spec sections, from ``path``: a YAML or JSON file of
+        ``{name or cli_tag: value}``, or the values of an earlier run, to run it again: its ``parameters.yaml``
+        (values nested by section_id, BIAFLOWS-style arguments under ``extra``) or its output folder (its crate).
+        Parameters the platform sets to the output folder (``output_dir_set``) are left out.
+
+        The values are checked with fair-metadata-integration against this config; a run of another version of
+        the config is only warned about, so values it does not have keep their defaults."""
+        from fair_metadata_integration import check_values, flat_values, read_run_values
+
+        try:
+            run = read_run_values(path)
+        except (OSError, ValueError) as error:
+            raise SpecError(f"Parameters not read from {path}: {error}") from error
+        if run is None:
+            raise SpecError(f"No values of a run in {path}")
+        config = self.config
+        if run.get("config") not in (None, config):
+            logger.warning("%s: values of a run of another version of %s", path, self.path)
+        data = dict(run["values"])
+        extra = data.pop("extra", None) or {}
+        if not isinstance(extra, Mapping):
+            raise SpecError(f"extra in {path} is not a mapping of BIAFLOWS-style arguments")
         sections = {"inputs": self.inputs, "outputs": self.outputs, "parameters": self.parameters}
-        by_key = {}
+        names = {name for items in sections.values() for name in items}
+        by_tag = {item["cli_tag"].rstrip("=").lstrip("-"): name for items in sections.values()
+                  for name, item in items.items() if has_cli_tag(item) and item["cli_tag"]}
+        # A key is a name, else a cli_tag (with or without its dashes), else a BIAFLOWS-style folder argument
+        for key in list(data):
+            flag = str(key).lstrip("-")
+            name = flag if flag in names else by_tag.get(flag)
+            if name is None and f"--{flag}" in BIAFLOWS_FOLDER_FLAGS:
+                extra[flag] = data.pop(key)
+            elif name is not None and name != key:
+                data[name] = data.pop(key)
+        problems = check_values(config, data, complete=False)
+        if problems:
+            raise SpecError(f"Parameters in {path}: {'; '.join(problems)}")
+        try:
+            flat = flat_values(config, data)
+        except ValueError as error:
+            raise SpecError(f"Parameters in {path}: {error}") from error
+        # Where a run wrote is set by the platform each time (output_dir_set), not taken from a file
+        located = [name for name in self.output_dir_params() if flat.pop(name, None) is not None]
+        if located:
+            logger.info("%s: left out, as the platform sets them: %s", path, ", ".join(located))
+        values: dict[str, dict[str, Any]] = {"extra": dict(extra)} if extra else {}
         for section, items in sections.items():
-            for name, item in items.items():
-                by_key[name] = (section, name)
-                if has_cli_tag(item) and item["cli_tag"]:
-                    by_key.setdefault(item["cli_tag"].rstrip("=").lstrip("-"), (section, name))
-        values: dict[str, dict[str, Any]] = {}
-        unknown = []
-        for key, value in data.items():
-            target = by_key.get(str(key).lstrip("-"))
-            if target is None and f"--{str(key).lstrip('-')}" in BIAFLOWS_FOLDER_FLAGS:
-                target = ("extra", str(key).lstrip("-"))
-            if target is None:
-                unknown.append(key)
-                continue
-            values.setdefault(target[0], {})[target[1]] = value
-        if unknown:
-            raise SpecError(f"Unknown parameters in {path}: {unknown}")
+            for name in items.keys() & flat.keys():
+                values.setdefault(section, {})[name] = flat[name]
         return values
 
     def resolve(self, *layers: Mapping[str, Mapping[str, Any]]) -> RunValues:
@@ -246,7 +293,13 @@ class BilayersSpec:
         errors = []
         run = RunValues(extra=extra)
 
-        for name, item in self.parameters.items():
+        for name in self.secrets():
+            item = self.parameters[name]
+            if name in provided("parameters"):
+                errors.append(f"parameter {name!r} is a secret: give it in the environment as {secret_variable(name)}")
+            elif not item.get("optional", False) and not os.environ.get(secret_variable(name)):
+                errors.append(f"parameter {name!r} is required: set the environment variable {secret_variable(name)}")
+        for name, item in ((name, item) for name, item in self.parameters.items() if name not in self.secrets()):
             raw = provided("parameters").get(name, item.get("default"))
             try:
                 run.params[name] = self.coerce(item, raw)

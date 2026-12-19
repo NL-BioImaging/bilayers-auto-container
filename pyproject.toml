@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "bilayers-auto-container"
-version = "0.2.2"
+version = "0.3.0"
 description = "Template for Slurm workflow containers described by a bilayers spec, with OME-Zarr conversion and RO-Crate metadata"
 readme = "README.md"
 license = "Apache-2.0"
@@ -16,8 +16,8 @@ dependencies = [
     # tools built on it) requires this unpinned URL, and pip refuses two URLs for one package.
     "bilayers-schema @ git+https://github.com/bilayer-containers/bilayers-schema.git",
     "biomero-converter>=0.2.1",
-    # 0.15: inputs outside the crate by their relative localPath, and a fame.json / seek.json next to them packaged
-    "fair-metadata-integration>=0.16.0",
+    # 0.20: a run's values read back and checked (--params <run folder>), secrets kept out of the crate
+    "fair-metadata-integration>=0.20.0",
 ]
 
 [project.optional-dependencies]

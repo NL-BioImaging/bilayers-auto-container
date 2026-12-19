@@ -53,6 +53,11 @@ def test_zarr_in_declared_tiff_out_with_ro_crate(spec, config_path, zarr_folder)
     # the input is referenced, not copied: it would be imported again from data/out
     assert not (out / "in").exists()
     assert not list(data_path.glob("data/bilayers-work-*"))  # staging removed
+    # The run again with its values, from its parameters.yaml or its output folder, in a new place
+    for source in (out / "parameters.yaml", out):
+        again = spec.parse_args(["--params", str(source), "--outfolder", str(data_path / "again")])
+        assert again.params == {"threshold_method": "otsu", "min_diameter": 1.0, "max_diameter": 50.0,
+                                "save_dir": str(data_path / "again")}
 
 
 def test_staging_folder_is_not_hidden(spec, tmp_path, tiff_folder):

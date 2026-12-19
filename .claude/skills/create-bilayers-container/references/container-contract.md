@@ -15,7 +15,11 @@ The image **entrypoint** (`wrapper.py`) gets the `config.yaml` values as argumen
   out take their spec defaults.
 
 Also accepted: bilayers-UI style, BIAFLOWS style (`--infolder --outfolder --gtfolder --local
--nmc --<id> <value>`) and `--params params.yaml` (`{name: value}`).
+-nmc --<id> <value>`) and `--params params.yaml` (`{name: value}`), or `--params <folder>` with an
+earlier run's output folder (its `parameters.yaml`), to run again with its values.
+
+A `secret` parameter is never passed as an argument: the tool reads it from the environment
+variable named as the parameter in upper case (ending in `_TOKEN`, `_KEY`, `_SECRET` or `_PASSWORD`).
 
 Inputs are single images (OME-Zarr or TIFF) in the input folder, one image per file or store.
 The run must write at least one file to the output folder.
