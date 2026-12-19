@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run the @WORKFLOW_NAME@ container on a folder of images, without BIOMERO or Slurm.
 #
-# Usage: ./run.sh <input folder> <output folder> [--<param>=<value> ...] [--params <params.yaml>]
+# Usage: ./run.sh <input folder> <output folder> [--<param>=<value> ...] [--params <params.yaml or run folder>]
 #
 #   RUNTIME  docker (default), podman, apptainer or singularity
 #   IMAGE    image to run (default: docker_image in config.yaml, <org>/<name>:<tag>);
@@ -54,9 +54,16 @@ while [ $# -gt 0 ]; do
     --params=*) params="${1#--params=}"; shift ;;
     *) args+=("$1"); shift; continue ;;
   esac
-  [ -f "$params" ] || { echo "run.sh: params file not found: $params" >&2; exit 1; }
-  params_dir=$(abspath "$(dirname "$params")")
-  args+=(--params "/data/params/$(basename "$params")")
+  if [ -d "$params" ]; then
+    # An earlier run's output folder: its crate and parameters.yaml are read in the container
+    params_dir=$(abspath "$params")
+    args+=(--params /data/params)
+  elif [ -f "$params" ]; then
+    params_dir=$(abspath "$(dirname "$params")")
+    args+=(--params "/data/params/$(basename "$params")")
+  else
+    echo "run.sh: params file or run folder not found: $params" >&2; exit 1
+  fi
 done
 
 docker_env=(-e WORKDIR=/data/work)
