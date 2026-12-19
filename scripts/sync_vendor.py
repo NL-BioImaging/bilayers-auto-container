@@ -10,7 +10,7 @@ import urllib.request
 from pathlib import Path
 
 BILAYERS_REPO = "bilayer-containers/bilayers"
-BILAYERS_COMMIT = "ac0bd48660c9576ad5f20f724b3bb47f68802ddb"
+BILAYERS_COMMIT = "ad5939637904fe6a9b67cd5a1ec124e952d273aa"
 FILES = {
     "src/bilayers/parse.py": "parse.py",
     "src/bilayers/cli_generator.py": "cli_generator.py",
