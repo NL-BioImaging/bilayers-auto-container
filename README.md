@@ -33,6 +33,17 @@ to TIFF for it and its TIFF labels back to OME-Zarr.
    (`--infolder --outfolder --gtfolder --local -nmc --<name> value`), and/or `--params params.yaml`
    (`{name: value}`). Precedence: spec defaults < params file < command line. Gives a
    `RunValues` with `.as_dict()` for use inside the container.
+
+   **Running a run again**: `--params` also takes an earlier run's output folder, or its
+   `parameters.yaml`, to run with the same values (read and checked with fair-metadata-integration's
+   `read_run_values` and `check_values`). Arguments on the command line still win, e.g. to change one
+   value; the output folder (parameters with `output_dir_set`) is the new run's. A run of another
+   version of the config is warned about, and values it lacks take their defaults.
+
+   **Secrets** (`type: secret`, e.g. an access token): given only in the environment, as the
+   parameter's name in upper case (`-e DEEPCELL_ACCESS_TOKEN=...`), which the tool reads itself. A
+   secret is never on the command line, in a params file or in the crate; bilayers requires the name
+   to end with `_token`, `_key`, `_secret` or `_password`.
 2. **Converts inputs** to a `format` the spec accepts (`conversion.py`). When the workflow accepts
    more formats than the tool reads (e.g. `format: [ometiff, omezarr]` for a tool that reads TIFF),
    `run(spec=..., tool_formats=["tiff"])` converts the others.

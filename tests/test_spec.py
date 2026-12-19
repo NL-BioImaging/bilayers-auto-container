@@ -6,6 +6,7 @@ import pytest
 import yaml
 
 from bilayers_auto import BilayersSpec, SpecError, validate_config
+from bilayers_auto.fair import run_parameters
 from conftest import slurm_argv
 
 VENDOR = Path(__file__).resolve().parents[1] / "src" / "bilayers_auto" / "_vendor" / "bilayers"
@@ -56,10 +57,51 @@ def test_params_file_and_precedence(config_path, tmp_path):
 
 
 def test_unknown_params_file_key(config_path, tmp_path):
+    """Keys of no entry, also under a section, and values outside an entry's options are refused; so are files
+    that hold no values."""
     params = tmp_path / "params.yaml"
     params.write_text("not_a_parameter: 1\n")
     with pytest.raises(SpecError, match="not_a_parameter"):
         BilayersSpec(config_path).parse_args(["--params", str(params)])
+    params.write_text("input-args:\n  threshold_method: bad\n  tile_size: 2\n")
+    with pytest.raises(SpecError, match="input-args.tile_size: not in the workflow; input-args.threshold_method: 'bad'"):
+        BilayersSpec(config_path).parse_args(["--params", str(params)])
+    params.write_text("- otsu\n")
+    with pytest.raises(SpecError, match="holds no mapping"):
+        BilayersSpec(config_path).parse_args(["--params", str(params)])
+    with pytest.raises(SpecError, match="No values of a run"):
+        BilayersSpec(config_path).parse_args(["--params", str(tmp_path)])
+
+
+def test_secret_parameter_only_from_the_environment(tmp_path, config_path, monkeypatch):
+    """A secret is read by the tool from the environment: never on its command line, from a parameters file or in
+    the values written to the run's crate; bilayers requires its variable to end as a secret does."""
+    config = yaml.safe_load(config_path.read_text())
+    secret = {"name": "access_token", "type": "secret", "label": "Access token", "description": "",
+              "cli_tag": "--access_token", "optional": False, "section_id": "input-args", "mode": "beginner"}
+    config["parameters"].append(secret)
+    path = tmp_path / "config.yaml"
+    path.write_text(yaml.safe_dump(config))
+    monkeypatch.delenv("ACCESS_TOKEN", raising=False)
+    with pytest.raises(SpecError, match="set the environment variable ACCESS_TOKEN"):
+        BilayersSpec(path).parse_args([])
+    monkeypatch.setenv("ACCESS_TOKEN", "hunter2")
+    spec = BilayersSpec(path)
+    values = spec.parse_args([])
+    assert "access_token" not in values.params
+    assert "access_token" not in yaml.safe_dump(run_parameters(spec, values))
+    assert not any("hunter2" in argument or "access_token" in argument for argument in spec.command(values))
+    with pytest.raises(SystemExit):
+        spec.parse_args(["--access_token", "hunter2"])
+    params = tmp_path / "params.yaml"
+    params.write_text("access_token: hunter2\n")
+    with pytest.raises(SpecError, match="a secret, which is given in the environment"):
+        spec.parse_args(["--params", str(params)])
+
+    config["parameters"][-1]["name"] = "path"
+    path.write_text(yaml.safe_dump(config))
+    with pytest.raises(SpecError, match="must end with one of"):
+        BilayersSpec(path)
 
 
 def test_biaflows_style_arguments(config_path, tmp_path):

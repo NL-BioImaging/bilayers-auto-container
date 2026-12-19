@@ -185,7 +185,9 @@ example that makes a meaningful run, the actual image name):
   `apptainer run --bind <in>:/data/in,<out>:/data/out docker://<image> <same arguments>`.
 - **Parameters**: a table of flag, type, default and meaning (from `config.yaml`); left-out
   parameters take their defaults; or all in a file, `--params params.yaml` (`{name: value}`,
-  with an example for this workflow).
+  with an example for this workflow); or those of an earlier run, `--params <its output folder>`,
+  to run it again (command line arguments still win). Secret parameters (`type: secret`): set in
+  the environment as the name in upper case, never as a flag.
 - **Inputs and outputs**: one image per file or OME-Zarr store in the input folder, the formats
   accepted, and what the output folder holds (the tool's outputs, converted only when needed,
   and the RO-Crate `ro-crate-metadata.json`, `config.yaml`, `parameters.yaml`).
